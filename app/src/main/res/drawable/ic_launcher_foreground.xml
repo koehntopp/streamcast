@@ -1,11 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Steering wheel; a pair of earbuds is the hub and the lower spoke. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- amber play triangle, centered in the adaptive-icon safe zone -->
-    <path
-        android:fillColor="#FFB300"
-        android:pathData="M44,36 L76,54 L44,72 Z" />
+    <!-- Drawn on 200x200; this fits it to the 72dp that launchers show. -->
+    <group
+        android:scaleX="0.36"
+        android:scaleY="0.36"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:pathData="M100,22A78,78 0 1,1 100,178A78,78 0 1,1 100,22Z"
+            android:strokeColor="#FFB866"
+            android:strokeWidth="15" />
+        <path
+            android:pathData="M26,92H60M140,92H174"
+            android:strokeColor="#FFB866"
+            android:strokeWidth="15" />
+        <group
+            android:pivotX="138"
+            android:pivotY="128"
+            android:scaleX="0.54"
+            android:scaleY="0.54"
+            android:translateX="-46"
+            android:translateY="-10">
+            <path
+                android:pathData="M103,206V122C103,113 98,107.5 89,107.9A40,40 0 1,1 86,28C118,28 138,58 138,96V206A17.5,17.5 0 0,1 103,206Z"
+                android:strokeColor="@color/ic_launcher_background"
+                android:strokeWidth="14" />
+        </group>
+        <group
+            android:pivotX="138"
+            android:pivotY="128"
+            android:scaleX="-0.54"
+            android:scaleY="0.54"
+            android:translateX="-30"
+            android:translateY="-10">
+            <path
+                android:pathData="M103,206V122C103,113 98,107.5 89,107.9A40,40 0 1,1 86,28C118,28 138,58 138,96V206A17.5,17.5 0 0,1 103,206Z"
+                android:strokeColor="@color/ic_launcher_background"
+                android:strokeWidth="14" />
+        </group>
+        <group
+            android:pivotX="138"
+            android:pivotY="128"
+            android:scaleX="0.54"
+            android:scaleY="0.54"
+            android:translateX="-46"
+            android:translateY="-10">
+            <path
+                android:pathData="M103,206V122C103,113 98,107.5 89,107.9A40,40 0 1,1 86,28C118,28 138,58 138,96V206A17.5,17.5 0 0,1 103,206Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M64,58A7,7 0 0,1 78,58V80A7,7 0 0,1 64,80Z"
+                android:fillColor="@color/ic_launcher_background" />
+        </group>
+        <group
+            android:pivotX="138"
+            android:pivotY="128"
+            android:scaleX="-0.54"
+            android:scaleY="0.54"
+            android:translateX="-30"
+            android:translateY="-10">
+            <path
+                android:pathData="M103,206V122C103,113 98,107.5 89,107.9A40,40 0 1,1 86,28C118,28 138,58 138,96V206A17.5,17.5 0 0,1 103,206Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M64,58A7,7 0 0,1 78,58V80A7,7 0 0,1 64,80Z"
+                android:fillColor="@color/ic_launcher_background" />
+        </group>
+    </group>
 </vector>
