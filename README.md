@@ -51,12 +51,25 @@ bottom, and anything else opens on top of that screen and closes again.
 StreamCast is a young personal project (version 0.1.0), in use on a Pixel
 running Android 17. Things to know:
 
-- There is no release to download yet; you have to build it yourself.
+- The app does not update itself; new versions appear on the releases page.
 - It streams only. Episodes cannot be downloaded for offline listening.
 - It does not support Android Auto. It runs on the phone.
 - Android 8 or newer should work, but versions before 17 are untested.
 
 Set things up before you drive, and keep your eyes on the road.
+
+## Installing
+
+Download the APK from the
+[latest release](https://github.com/koehntopp/streamcast/releases/latest) on
+your phone and open it. Android asks you once to allow installs from your
+browser.
+
+Releases are signed with a certificate that has this SHA-256 fingerprint:
+
+```text
+916ff056310f17830b0e606e28fff199cfd4b03bab30a18d27eab0d95de3a11b
+```
 
 ## Building
 
