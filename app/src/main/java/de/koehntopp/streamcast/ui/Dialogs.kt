@@ -16,11 +16,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -327,7 +330,7 @@ fun UnsubscribeConfirmDialog(
 
 /** Full episode text, opened by tapping a row (ADR 0001). */
 @Composable
-fun EpisodeInfoDialog(row: EpisodeRow, onDismiss: () -> Unit) {
+fun EpisodeInfoDialog(row: EpisodeRow, onToggleStar: () -> Unit, onDismiss: () -> Unit) {
     val episode = row.episode
     val linkStyle = SpanStyle(
         color = MaterialTheme.colorScheme.primary,
@@ -340,7 +343,24 @@ fun EpisodeInfoDialog(row: EpisodeRow, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(episode.title, style = MaterialTheme.typography.titleLarge) },
+        title = {
+            Row {
+                Text(
+                    text = episode.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onToggleStar) {
+                    Icon(
+                        imageVector = if (episode.starred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = stringResource(
+                            if (episode.starred) R.string.unstar else R.string.star,
+                        ),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
         text = {
             // Stays a small window; long texts scroll.
             Column(
@@ -386,6 +406,13 @@ fun EpisodeMenuDialog(
         onDismissRequest = viewModel::closeDialog,
         text = {
             Column {
+                if (row != null) {
+                    MenuAction(
+                        stringResource(if (row.episode.starred) R.string.unstar else R.string.star),
+                    ) {
+                        viewModel.toggleStar(episodeId)
+                    }
+                }
                 MenuAction(stringResource(R.string.mark_listened)) {
                     viewModel.markListened(episodeId)
                 }

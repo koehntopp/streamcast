@@ -1,5 +1,6 @@
 package de.koehntopp.streamcast.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -32,6 +33,8 @@ data class Episode(
     val state: EpisodeState = EpisodeState.NEW,
     /** Chapter file to fetch when the episode is played; null if there is none. */
     val chaptersUrl: String? = null,
+    /** Set by the user to keep the episode at the top; cleared once it is finished. */
+    @ColumnInfo(defaultValue = "0") val starred: Boolean = false,
 ) {
     /** Where play starts: the saved position, or 0 once the episode is finished. */
     val resumePositionMs: Long

@@ -48,15 +48,16 @@ class EpisodeWindowTest {
     }
 
     @Test
-    fun `started episodes and the newest of each show always stay`() {
+    fun `started and starred episodes and the newest of each show always stay`() {
         val result = window(
             4,
             episode(1),
             episode(200, EpisodeState.IN_PROGRESS),
             episode(300, show = "b"),
             episode(310, show = "b"),
+            episode(400).copy(starred = true),
         )
-        assertEquals(listOf("a1", "a200", "b300"), result.ids())
+        assertEquals(listOf("a1", "a200", "b300", "a400"), result.ids())
     }
 
     @Test

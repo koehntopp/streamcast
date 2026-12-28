@@ -145,8 +145,8 @@ class MainViewModel(
         }
         nextWeeks = window.nextWeeks
         val rows = window.visible
-            // Finished episodes go last; the sort is stable, so both parts stay newest first.
-            .sortedBy { it.state == EpisodeState.LISTENED }
+            // The sort is stable, so each section stays newest first.
+            .sortedBy { it.section }
             .map(::rowFor)
         _uiState.update { it.copy(rows = rows, moreCount = window.nextCount, podcasts = podcastsCache) }
         updateNowPlaying(_uiState.value.player)
@@ -207,6 +207,25 @@ class MainViewModel(
         viewModelScope.launch {
             repository.markNew(episodeId)
             closeDialog()
+        }
+    }
+
+    /** From the long-press menu, which closes, or the info window, which stays open. */
+    fun toggleStar(episodeId: String) {
+        val starred = !(episodesCache.find { it.id == episodeId } ?: return).starred
+        viewModelScope.launch {
+            repository.setStarred(episodeId, starred)
+            _uiState.update { state ->
+                val dialog = state.dialog
+                state.copy(
+                    dialog = if (dialog is MainDialog.EpisodeInfo) {
+                        val row = dialog.row
+                        dialog.copy(row = row.copy(episode = row.episode.copy(starred = starred)))
+                    } else {
+                        MainDialog.None
+                    },
+                )
+            }
         }
     }
 

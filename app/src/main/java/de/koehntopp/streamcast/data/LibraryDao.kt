@@ -15,7 +15,7 @@ interface LibraryDao {
      */
     @Query(
         "SELECT id, podcastFeedUrl, title, publishedAt, audioUrl, artworkUrl, " +
-            "NULL AS description, durationMs, positionMs, state, chaptersUrl " +
+            "NULL AS description, durationMs, positionMs, state, chaptersUrl, starred " +
             "FROM episodes ORDER BY publishedAt DESC",
     )
     fun observeEpisodes(): Flow<List<Episode>>
@@ -58,6 +58,9 @@ interface LibraryDao {
     )
     suspend fun updateProgress(id: String, positionMs: Long, state: EpisodeState)
 
+    @Query("UPDATE episodes SET starred = :starred WHERE id = :id")
+    suspend fun setStarred(id: String, starred: Boolean)
+
     @Query("SELECT * FROM chapters WHERE episodeId = :episodeId ORDER BY startMs")
     fun observeChapters(episodeId: String): Flow<List<Chapter>>
 
@@ -77,7 +80,7 @@ interface LibraryDao {
     }
 
     /**
-     * Stores a fetched feed. Progress is read in the same transaction, so a
+     * Stores a fetched feed. Progress and stars are read in the same transaction, so a
      * position saved while the feed was loading is not overwritten.
      */
     @Transaction
@@ -94,7 +97,7 @@ interface LibraryDao {
         upsertEpisodes(
             episodes.map { episode ->
                 known[episode.id]
-                    ?.let { episode.copy(positionMs = it.positionMs, state = it.state) }
+                    ?.let { episode.copy(positionMs = it.positionMs, state = it.state, starred = it.starred) }
                     ?: episode
             },
         )

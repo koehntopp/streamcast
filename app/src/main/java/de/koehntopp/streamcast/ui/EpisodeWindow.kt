@@ -3,6 +3,16 @@ package de.koehntopp.streamcast.ui
 import de.koehntopp.streamcast.data.Episode
 import de.koehntopp.streamcast.data.EpisodeState
 
+/** The parts of the episode list, in display order; each is sorted newest first. */
+enum class ListSection { STARRED, OPEN, FINISHED }
+
+val Episode.section: ListSection
+    get() = when {
+        starred -> ListSection.STARRED
+        state == EpisodeState.LISTENED -> ListSection.FINISHED
+        else -> ListSection.OPEN
+    }
+
 /**
  * Limits the main list to recent episodes; "More…" widens it step by step.
  *
@@ -35,6 +45,7 @@ data class EpisodeWindow(
                 val newestOfShow = seenShows.add(episode.podcastFeedUrl)
                 newestOfShow ||
                     episode.id == keepId ||
+                    episode.starred ||
                     episode.state == EpisodeState.IN_PROGRESS ||
                     weeksFor(episode, now) <= weeks
             }

@@ -34,6 +34,8 @@ interface LibraryRepository {
     suspend fun refreshAll(): Int
     suspend fun markListened(episodeId: String)
     suspend fun markNew(episodeId: String)
+    /** Finishing an episode removes its star. */
+    suspend fun setStarred(episodeId: String, starred: Boolean)
     suspend fun updatePosition(episodeId: String, positionMs: Long)
     suspend fun episodeCountFor(feedUrl: String): Int
     fun chapters(episodeId: String): Flow<List<Chapter>>
@@ -128,7 +130,11 @@ class LibraryRepositoryImpl(
         val episode = dao.episode(episodeId) ?: return
         val position = if (episode.durationMs > 0) episode.durationMs else episode.positionMs
         dao.updateProgress(episodeId, position, EpisodeState.LISTENED)
+        dao.setStarred(episodeId, false)
     }
+
+    override suspend fun setStarred(episodeId: String, starred: Boolean) =
+        dao.setStarred(episodeId, starred)
 
     override suspend fun markNew(episodeId: String) {
         dao.updateProgress(episodeId, 0, EpisodeState.NEW)
@@ -144,6 +150,10 @@ class LibraryRepositoryImpl(
             else -> episode.state
         }
         dao.updateProgress(episodeId, positionMs, state)
+        // Only when it finishes: a finished episode starred for a replay keeps its star.
+        if (state == EpisodeState.LISTENED && episode.state != EpisodeState.LISTENED) {
+            dao.setStarred(episodeId, false)
+        }
     }
 
     override suspend fun episodeCountFor(feedUrl: String): Int =

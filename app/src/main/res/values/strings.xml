@@ -46,6 +46,9 @@
     <string name="more_episodes">More… (%1$d older)</string>
     <string name="show_info">Show episode info</string>
     <string name="no_description">This episode has no description.</string>
+    <string name="star">Star</string>
+    <string name="unstar">Remove star</string>
+    <string name="starred">Starred</string>
     <string name="mark_listened">Mark listened</string>
     <string name="mark_new">Mark new</string>
     <string name="show_only">Show only %1$s</string>

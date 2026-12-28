@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
@@ -153,7 +154,7 @@ fun MainScreen(
         } else {
             val listState = rememberLazyListState()
             val (finished, open) = remember(state.rows) {
-                state.rows.partition { it.episode.state == EpisodeState.LISTENED }
+                state.rows.partition { it.episode.section == ListSection.FINISHED }
             }
             val moreTapped = remember { mutableStateOf(false) }
             KeepScrollPosition(listState, open, finished, state.moreCount > 0, moreTapped)
@@ -239,6 +240,7 @@ fun MainScreen(
 
         is MainDialog.EpisodeInfo -> EpisodeInfoDialog(
             row = dialog.row,
+            onToggleStar = { viewModel.toggleStar(dialog.row.episode.id) },
             onDismiss = viewModel::closeDialog,
         )
 
@@ -300,12 +302,12 @@ private fun LibraryTopBar(
 
 /**
  * A LazyColumn follows its first visible item when that item moves. Stay put
- * instead when the item was finished and went to the end of the list, after
- * "More…" (the item may be an old episode that is always listed, and end up
- * below everything added), and at the very top, where new episodes should come
- * into view. When the item is gone because the list went back to 4 weeks, the
- * first visible one that remains, such as the episode just started, keeps its
- * place on the screen.
+ * instead when the item changed sections (finished, starred), after "More…"
+ * (the item may be an old episode that is always listed, and end up below
+ * everything added), and at the very top, where new episodes should come into
+ * view. When the item is gone because the list went back to 4 weeks, the first
+ * visible one that remains, such as the episode just started, keeps its place
+ * on the screen.
  */
 @Composable
 private fun KeepScrollPosition(
@@ -315,26 +317,31 @@ private fun KeepScrollPosition(
     hasMore: Boolean,
     moreTapped: MutableState<Boolean>,
 ) {
-    // Same order as the items in the list.
-    val keys = remember(open, finished, hasMore) {
-        open.map { it.episode.id } +
-            listOfNotNull(MORE_KEY.takeIf { hasMore }) +
-            finished.map { it.episode.id }
+    // Item keys in list order, each with its section.
+    val sections = remember(open, finished, hasMore) {
+        buildMap<Any, ListSection?> {
+            open.forEach { put(it.episode.id, it.episode.section) }
+            if (hasMore) put(MORE_KEY, null)
+            finished.forEach { put(it.episode.id, it.episode.section) }
+        }
     }
+    val keys = remember(sections) { sections.keys.toList() }
+    val previous = remember { PreviousSections(sections) }
     SideEffect {
+        val before = previous.value
+        previous.value = sections
         val index = listState.firstVisibleItemIndex
         val offset = listState.firstVisibleItemScrollOffset
         val firstKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
         if (firstKey == null || keys.getOrNull(index) == firstKey) return@SideEffect
         val stay = moreTapped.value ||
             firstKey == MORE_KEY ||
-            finished.any { it.episode.id == firstKey } ||
+            (firstKey in sections && before[firstKey] != sections[firstKey]) ||
             (index == 0 && offset == 0)
         if (stay) {
             listState.requestScrollToItem(index, offset)
-        } else if (firstKey !in keys) {
-            val remaining = keys.toSet()
-            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key in remaining }?.let {
+        } else if (firstKey !in sections) {
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key in sections }?.let {
                 listState.requestScrollToItem(keys.indexOf(it.key), -it.offset)
             }
         }
@@ -342,6 +349,9 @@ private fun KeepScrollPosition(
     // Runs after the SideEffect above: the tap applies to one change only.
     LaunchedEffect(keys) { moreTapped.value = false }
 }
+
+/** Plain holder: changing it must not trigger a recomposition. */
+private class PreviousSections(var value: Map<Any, ListSection?>)
 
 private const val MORE_KEY = "more"
 
@@ -362,7 +372,7 @@ private fun EpisodeRow(
     // Unplayed stands out, finished steps back, started is in between. The
     // loaded episode is never greyed out, or it would be hard to read on its
     // highlight.
-    val greyedOut = episode.state == EpisodeState.LISTENED && !isCurrent
+    val greyedOut = episode.section == ListSection.FINISHED && !isCurrent
     val finishedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     val stateText = when {
         episode.state == EpisodeState.LISTENED ->
@@ -396,14 +406,26 @@ private fun EpisodeRow(
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = episode.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (episode.state == EpisodeState.NEW) FontWeight.Bold else null,
-                    color = if (greyedOut) finishedColor else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (episode.starred) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = stringResource(R.string.starred),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = episode.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (episode.state == EpisodeState.NEW) FontWeight.Bold else null,
+                        color = if (greyedOut) finishedColor else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = listOfNotNull(

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -113,6 +114,28 @@ class LibraryRepositoryTest {
         assertEquals("<p>The full text</p>", repo.episode(Episode.idFor(feedA, "1"))?.description)
     }
 
+    @Test
+    fun `a star survives refreshes and goes when the episode is finished`() = runTest {
+        fetcher.bodies[feedA] = feed("A", "<itunes:duration>60</itunes:duration>")
+        repo.subscribe(feedA).getOrThrow()
+        val id = Episode.idFor(feedA, "1")
+        suspend fun starred() = repo.episode(id)!!.starred
+
+        repo.setStarred(id, true)
+        repo.refreshAll()
+        repo.updatePosition(id, 30_000)
+        assertTrue(starred())
+        repo.updatePosition(id, 60_000)
+        assertFalse(starred())
+
+        // Starred again to hear it once more: playing it does not remove the star.
+        repo.setStarred(id, true)
+        repo.updatePosition(id, 5_000)
+        assertTrue(starred())
+        repo.markListened(id)
+        assertFalse(starred())
+    }
+
     private class FakeFetcher : FeedFetcher {
         val bodies = mutableMapOf<String, String>()
         val requests = mutableListOf<String>()
@@ -161,6 +184,10 @@ class LibraryRepositoryTest {
 
         override suspend fun updateProgress(id: String, positionMs: Long, state: EpisodeState) {
             episodes[id]?.let { episodes[id] = it.copy(positionMs = positionMs, state = state) }
+        }
+
+        override suspend fun setStarred(id: String, starred: Boolean) {
+            episodes[id]?.let { episodes[id] = it.copy(starred = starred) }
         }
 
         override fun observeChapters(episodeId: String): Flow<List<Chapter>> = flowOf(emptyList())

@@ -26,10 +26,11 @@ vertical stack:
    end of the list; both parts are sorted newest first. The
    list goes back 4 weeks; a "More…" button before the finished episodes adds
    4 weeks at a time (skipping empty periods). Starting an episode goes
-   back to 4 weeks; reading its text does not. Started
+   back to 4 weeks; reading its text does not. Starred episodes come first,
+   newest first and regardless of age, until they are finished. Started
    episodes and the newest one of each show are always listed, and a list
    filtered to one show is complete. A tap on the row opens a dialog with the full episode text; only the button plays. Long-press on a row
-   opens a context menu with four actions: Mark listened, Mark new,
+   opens a context menu with five actions: Star, Mark listened, Mark new,
    Unsubscribe (the show the episode belongs to; see ADR 0003), and a filter
    toggle — "Show only <show name>" when the list is unfiltered, "Show all
    podcasts" when the row's show is already the active filter. While filtered,

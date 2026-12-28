@@ -404,6 +404,31 @@ class MainViewModelTest {
         }
 
     @Test
+    fun `starred episodes come first and the info window stays open`() = runTest(testDispatcher) {
+        repo.episodesFlow.value = listOf(
+            episode("1"),
+            episode("2").copy(state = EpisodeState.LISTENED),
+            episode("3"),
+        )
+        val vm = newViewModel()
+        runCurrent()
+        fun ids() = vm.uiState.value.rows.map { it.episode.id }
+
+        vm.openEpisodeInfo("3")
+        runCurrent()
+        vm.toggleStar("3")
+        runCurrent()
+        assertEquals(listOf("3", "1", "2"), ids())
+        assertTrue((vm.uiState.value.dialog as MainDialog.EpisodeInfo).row.episode.starred)
+
+        vm.openEpisodeMenu("3")
+        vm.toggleStar("3")
+        runCurrent()
+        assertEquals(listOf("1", "3", "2"), ids())
+        assertEquals(MainDialog.None, vm.uiState.value.dialog)
+    }
+
+    @Test
     fun `pull to refresh runs once at a time and reports failures`() = runTest(testDispatcher) {
         repo.podcastsFlow.value = listOf(showA, showB)
         repo.refreshResult = 1
@@ -707,6 +732,12 @@ class MainViewModelTest {
 
         override fun chapters(episodeId: String): Flow<List<Chapter>> =
             chapterFlows.getOrPut(episodeId) { MutableStateFlow(emptyList()) }
+
+        override suspend fun setStarred(episodeId: String, starred: Boolean) {
+            episodesFlow.value = episodesFlow.value.map {
+                if (it.id == episodeId) it.copy(starred = starred) else it
+            }
+        }
 
         override suspend fun loadChapters(episodeId: String) {
             chapterLoads += episodeId
