@@ -7,9 +7,11 @@
     <string name="more_options">More options</string>
     <string name="import_opml">Import OPML</string>
     <string name="export_opml">Export OPML</string>
+    <string name="import_library">Import library</string>
+    <string name="export_library">Export library</string>
     <string name="theme">Theme</string>
     <string name="clear_filter">Show all podcasts</string>
-    <string name="empty_library">No episodes yet.\nTap + to add a podcast, or import an OPML file from the menu.</string>
+    <string name="empty_library">No episodes yet.\nTap + to add a podcast, or import a library or OPML file from the menu.</string>
 
     <!-- Episode row -->
     <string name="play">Play</string>

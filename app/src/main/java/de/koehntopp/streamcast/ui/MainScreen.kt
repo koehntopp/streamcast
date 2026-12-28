@@ -99,6 +99,8 @@ fun MainScreen(
     viewModel: MainViewModel,
     onImportOpml: () -> Unit,
     onExportOpml: () -> Unit,
+    onImportLibrary: () -> Unit,
+    onExportLibrary: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -118,6 +120,8 @@ fun MainScreen(
                 onAdd = viewModel::openAddDialog,
                 onImport = onImportOpml,
                 onExport = onExportOpml,
+                onImportLibrary = onImportLibrary,
+                onExportLibrary = onExportLibrary,
                 onTheme = viewModel::openThemeDialog,
                 onClearFilter = { viewModel.setFilter(null) },
             )
@@ -248,6 +252,8 @@ private fun LibraryTopBar(
     onAdd: () -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
+    onImportLibrary: () -> Unit,
+    onExportLibrary: () -> Unit,
     onTheme: () -> Unit,
     onClearFilter: () -> Unit,
 ) {
@@ -281,6 +287,16 @@ private fun LibraryTopBar(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.export_opml)) },
                     onClick = { menuOpen = false; onExport() },
+                    leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.import_library)) },
+                    onClick = { menuOpen = false; onImportLibrary() },
+                    leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_library)) },
+                    onClick = { menuOpen = false; onExportLibrary() },
                     leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
                 )
                 DropdownMenuItem(

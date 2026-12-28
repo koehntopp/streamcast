@@ -21,6 +21,7 @@ import de.koehntopp.streamcast.ui.MainViewModel
 import de.koehntopp.streamcast.ui.theme.StreamCastTheme
 import de.koehntopp.streamcast.ui.theme.isDark
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
 
@@ -64,6 +65,24 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    /** Library export: everything, for a backup or a move to another install. */
+    private val exportLibraryLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri ->
+            if (uri != null) {
+                val resolver = applicationContext.contentResolver
+                // "wt" also empties a longer file that is being replaced.
+                viewModel.exportLibrary { resolver.openOutputStream(uri, "wt") }
+            }
+        }
+
+    private val importLibraryLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val resolver = applicationContext.contentResolver
+                viewModel.importLibrary { resolver.openInputStream(uri) }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -92,6 +111,10 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     onImportOpml = { importLauncher.launch(arrayOf("*/*")) },
                     onExportOpml = { exportLauncher.launch("streamcast-subscriptions.opml") },
+                    onImportLibrary = { importLibraryLauncher.launch(arrayOf("*/*")) },
+                    onExportLibrary = {
+                        exportLibraryLauncher.launch("streamcast-library-${LocalDate.now()}.json.gz")
+                    },
                 )
             }
         }

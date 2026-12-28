@@ -7,6 +7,7 @@ import de.koehntopp.streamcast.data.Availability
 import de.koehntopp.streamcast.data.Chapter
 import de.koehntopp.streamcast.data.Episode
 import de.koehntopp.streamcast.data.EpisodeState
+import de.koehntopp.streamcast.data.LibraryFile
 import de.koehntopp.streamcast.data.LibraryRepository
 import de.koehntopp.streamcast.data.Podcast
 import de.koehntopp.streamcast.data.mapParallel
@@ -21,6 +22,8 @@ import de.koehntopp.streamcast.search.PodcastSearchResult
 import de.koehntopp.streamcast.settings.SettingsStore
 import de.koehntopp.streamcast.settings.ThemeMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.io.OutputStream
 
 data class EpisodeRow(
     val episode: Episode,
@@ -89,6 +95,7 @@ class MainViewModel(
     private val settings: SettingsStore,
     private val playback: PlaybackUi,
     private val now: () -> Long = System::currentTimeMillis,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
@@ -481,6 +488,60 @@ class MainViewModel(
 
     suspend fun exportEntries(): List<OpmlEntry> =
         repository.allPodcasts().map { OpmlEntry(it.title, it.feedUrl) }
+
+    // ---------------------------------------------------------- library file
+
+    /** [open] returns the chosen file; it runs off the main thread. */
+    fun exportLibrary(open: () -> OutputStream?) {
+        viewModelScope.launch {
+            val message = try {
+                val library = repository.library()
+                withContext(io) {
+                    LibraryFile.write(library, checkNotNull(open()) { "no such file" })
+                }
+                "Library exported (${showCount(library.podcasts.size)})"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                "Export failed"
+            }
+            showMessage(message)
+        }
+    }
+
+    fun importLibrary(open: () -> InputStream?) {
+        importJob?.cancel()
+        importedCount = 0
+        importJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(dialog = MainDialog.Importing, importProgress = "Importing library…")
+            }
+            val library = try {
+                withContext(io) { open()?.let(LibraryFile::read) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val message = if (library == null) {
+                "That file is not a StreamCast library"
+            } else {
+                try {
+                    repository.addLibrary(library)
+                    "Library imported (${showCount(library.podcasts.size)})"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    "Import failed"
+                }
+            }
+            _uiState.update {
+                it.copy(dialog = MainDialog.None, importProgress = null, message = message)
+            }
+        }
+    }
+
+    private fun showCount(count: Int) = if (count == 1) "1 show" else "$count shows"
 
     // ----------------------------------------------------------------- theme
 

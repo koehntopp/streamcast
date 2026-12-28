@@ -40,6 +40,9 @@ bottom, and anything else opens on top of that screen and closes again.
 
 - Add podcasts by search (iTunes directory) or by pasting a feed address
 - Import and export subscriptions as OPML, with a check for dead feeds
+- Export and import the whole library as one file: shows, positions, finished
+  episodes and stars. The file contains your feed addresses, so keep it to
+  yourself if you follow private feeds
 - Chapters from Podcasting 2.0 and Podlove feeds
 - Streaming with the screen off; your position is saved in every episode
 - New episodes every 6 hours in the background, or pull down to refresh

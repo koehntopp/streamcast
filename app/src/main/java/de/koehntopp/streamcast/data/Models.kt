@@ -4,7 +4,9 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
+@Serializable
 @Entity(tableName = "podcasts")
 data class Podcast(
     @PrimaryKey val feedUrl: String,
@@ -14,6 +16,7 @@ data class Podcast(
 
 enum class EpisodeState { NEW, IN_PROGRESS, LISTENED }
 
+@Serializable
 @Entity(
     tableName = "episodes",
     indices = [Index("podcastFeedUrl")],
@@ -56,6 +59,7 @@ data class Episode(
     }
 }
 
+@Serializable
 @Entity(tableName = "chapters", primaryKeys = ["episodeId", "position"])
 data class Chapter(
     val episodeId: String,

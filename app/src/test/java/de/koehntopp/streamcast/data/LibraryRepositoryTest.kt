@@ -136,6 +136,69 @@ class LibraryRepositoryTest {
         assertFalse(starred())
     }
 
+    private fun saved(guid: String, positionMs: Long, state: EpisodeState, starred: Boolean = false) =
+        Episode(
+            id = Episode.idFor(feedA, guid),
+            podcastFeedUrl = feedA,
+            title = "Saved $guid",
+            publishedAt = 0,
+            audioUrl = "https://cdn.example/$guid.mp3",
+            artworkUrl = null,
+            description = null,
+            durationMs = 60_000,
+            positionMs = positionMs,
+            state = state,
+            starred = starred,
+        )
+
+    private fun libraryOf(vararg episodes: Episode, chapters: List<Chapter> = emptyList()) =
+        Library(listOf(Podcast(feedA, "Saved show", null)), episodes.toList(), chapters)
+
+    @Test
+    fun `an exported library comes back complete in an empty app`() = runTest {
+        val library = libraryOf(
+            saved("1", 30_000, EpisodeState.IN_PROGRESS, starred = true),
+            saved("2", 60_000, EpisodeState.LISTENED),
+            chapters = listOf(Chapter(Episode.idFor(feedA, "1"), 0, 0, "Intro")),
+        )
+        repo.addLibrary(library)
+        assertEquals(library, repo.library())
+    }
+
+    @Test
+    fun `an import fills in progress but never replaces it`() = runTest {
+        fetcher.bodies[feedA] = feed("A")
+        repo.subscribe(feedA).getOrThrow()
+        val id = Episode.idFor(feedA, "1")
+
+        repo.addLibrary(libraryOf(saved("1", 30_000, EpisodeState.IN_PROGRESS, starred = true)))
+        val filled = repo.episode(id)!!
+        assertEquals(30_000L, filled.positionMs)
+        assertEquals(EpisodeState.IN_PROGRESS, filled.state)
+        assertTrue(filled.starred)
+        // What the feed says stays newer than the file.
+        assertEquals("A one", filled.title)
+        assertEquals("A", repo.allPodcasts().single().title)
+
+        repo.addLibrary(libraryOf(saved("1", 10_000, EpisodeState.IN_PROGRESS)))
+        assertEquals(filled, repo.episode(id))
+
+        repo.markListened(id)
+        repo.addLibrary(libraryOf(saved("1", 10_000, EpisodeState.IN_PROGRESS, starred = true)))
+        assertEquals(EpisodeState.LISTENED, repo.episode(id)!!.state)
+        assertFalse(repo.episode(id)!!.starred)
+    }
+
+    @Test
+    fun `an import leaves other shows alone and skips episodes without a show`() = runTest {
+        fetcher.bodies[feedB] = feed("B")
+        repo.subscribe(feedB).getOrThrow()
+        val stray = saved("9", 0, EpisodeState.NEW).copy(id = "x|9", podcastFeedUrl = "x")
+        repo.addLibrary(libraryOf(saved("1", 0, EpisodeState.NEW), stray))
+        assertEquals(setOf(feedA, feedB), dao.podcasts.keys)
+        assertEquals(setOf("B one", "Saved 1"), dao.episodes.values.map { it.title }.toSet())
+    }
+
     private class FakeFetcher : FeedFetcher {
         val bodies = mutableMapOf<String, String>()
         val requests = mutableListOf<String>()
@@ -159,6 +222,9 @@ class LibraryRepositoryTest {
         override suspend fun episode(id: String) = episodes[id]
         override suspend fun episodesFor(feedUrl: String) =
             episodes.values.filter { it.podcastFeedUrl == feedUrl }
+
+        override suspend fun allEpisodes() = episodes.values.toList()
+        override suspend fun allChapters() = chapterRows.values.toList()
 
         override fun observePodcasts(): Flow<List<Podcast>> = flowOf(podcasts.values.toList())
         override suspend fun allPodcasts() = podcasts.values.toList()

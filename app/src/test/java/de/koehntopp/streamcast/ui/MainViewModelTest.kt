@@ -6,6 +6,8 @@ import de.koehntopp.streamcast.data.Availability
 import de.koehntopp.streamcast.data.Chapter
 import de.koehntopp.streamcast.data.Episode
 import de.koehntopp.streamcast.data.EpisodeState
+import de.koehntopp.streamcast.data.Library
+import de.koehntopp.streamcast.data.LibraryFile
 import de.koehntopp.streamcast.data.LibraryRepository
 import de.koehntopp.streamcast.data.Podcast
 import de.koehntopp.streamcast.feed.FeedException
@@ -38,6 +40,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
@@ -63,7 +67,7 @@ class MainViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun newViewModel() = MainViewModel(repo, search, settings, playback, now = { now })
+    private fun newViewModel() = MainViewModel(repo, search, settings, playback, now = { now }, io = testDispatcher)
 
     /** Episodes are published at 0, so by default everything is recent. */
     private var now = 0L
@@ -667,6 +671,49 @@ class MainViewModelTest {
 
     // ---------------------------------------------------------------- fakes
 
+    @Test
+    fun `an exported library file can be imported again`() = runTest(testDispatcher) {
+        val library = Library(listOf(showA), listOf(episode("e1")), emptyList())
+        repo.libraryResult = library
+        val vm = newViewModel()
+        val file = ByteArrayOutputStream()
+        vm.exportLibrary { file }
+        advanceUntilIdle()
+        assertEquals("Library exported (1 show)", vm.uiState.value.message)
+
+        vm.importLibrary { file.toByteArray().inputStream() }
+        advanceUntilIdle()
+        assertEquals(listOf(library), repo.addedLibraries)
+        assertEquals("Library imported (1 show)", vm.uiState.value.message)
+        assertEquals(MainDialog.None, vm.uiState.value.dialog)
+    }
+
+    @Test
+    fun `library files that cannot be opened, read or stored are reported`() = runTest(testDispatcher) {
+        val vm = newViewModel()
+        fun message(): String? {
+            advanceUntilIdle()
+            assertEquals(MainDialog.None, vm.uiState.value.dialog)
+            return vm.uiState.value.message.also { vm.consumeMessage() }
+        }
+        vm.exportLibrary { null }
+        assertEquals("Export failed", message())
+        vm.exportLibrary { throw IOException("disk full") }
+        assertEquals("Export failed", message())
+
+        val refused = "That file is not a StreamCast library"
+        vm.importLibrary { null }
+        assertEquals(refused, message())
+        vm.importLibrary { "<opml/>".byteInputStream() }
+        assertEquals(refused, message())
+        assertTrue(repo.addedLibraries.isEmpty())
+
+        val file = ByteArrayOutputStream().also { LibraryFile.write(repo.libraryResult, it) }
+        repo.addLibraryError = IllegalStateException("database")
+        vm.importLibrary { file.toByteArray().inputStream() }
+        assertEquals("Import failed", message())
+    }
+
     private class FakeRepository : LibraryRepository {
         val episodesFlow = MutableStateFlow<List<Episode>>(emptyList())
         val podcastsFlow = MutableStateFlow<List<Podcast>>(emptyList())
@@ -749,6 +796,17 @@ class MainViewModelTest {
 
         override suspend fun episode(id: String): Episode? =
             episodesFlow.value.find { it.id == id }
+
+        var libraryResult = Library(emptyList(), emptyList(), emptyList())
+        var addLibraryError: Exception? = null
+        val addedLibraries = mutableListOf<Library>()
+
+        override suspend fun library(): Library = libraryResult
+
+        override suspend fun addLibrary(library: Library) {
+            addLibraryError?.let { throw it }
+            addedLibraries += library
+        }
 
         override suspend fun checkFeed(url: String): Availability {
             feedChecks += url

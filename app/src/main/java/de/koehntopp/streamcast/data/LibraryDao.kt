@@ -105,4 +105,44 @@ interface LibraryDao {
         episodes.filter { it.chaptersUrl == null }.forEach { deleteChapters(it.id) }
         upsertChapters(inlineChapters)
     }
+
+    @Query("SELECT * FROM episodes")
+    suspend fun allEpisodes(): List<Episode>
+
+    @Query("SELECT * FROM chapters")
+    suspend fun allChapters(): List<Chapter>
+
+    @Transaction
+    suspend fun library(): Library = Library(allPodcasts(), allEpisodes(), allChapters())
+
+    /**
+     * Adds [library] to what is stored. Nothing here is lost: shows and episodes
+     * already known keep their data, and progress made on this device wins.
+     */
+    @Transaction
+    suspend fun addLibrary(library: Library) {
+        val knownShows = allPodcasts().map { it.feedUrl }.toSet()
+        library.podcasts.filter { it.feedUrl !in knownShows }.forEach { upsertPodcast(it) }
+
+        val shows = library.podcasts.map { it.feedUrl }.toSet()
+        val known = shows.flatMap { episodesFor(it) }.associateBy { it.id }
+        val (existing, new) = library.episodes
+            .filter { it.podcastFeedUrl in shows }
+            .partition { it.id in known }
+        upsertEpisodes(new)
+        val newIds = new.map { it.id }.toSet()
+        upsertChapters(library.chapters.filter { it.episodeId in newIds })
+
+        for (episode in existing) {
+            val here = known.getValue(episode.id)
+            val untouched = here.state == EpisodeState.NEW && here.positionMs == 0L
+            if (untouched && (episode.state != EpisodeState.NEW || episode.positionMs > 0)) {
+                updateProgress(episode.id, episode.positionMs, episode.state)
+            }
+            // A star does not come back once the episode was finished here.
+            if (episode.starred && !here.starred && here.state != EpisodeState.LISTENED) {
+                setStarred(episode.id, true)
+            }
+        }
+    }
 }

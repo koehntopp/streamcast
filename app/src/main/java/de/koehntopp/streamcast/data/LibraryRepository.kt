@@ -43,6 +43,10 @@ interface LibraryRepository {
     suspend fun loadChapters(episodeId: String)
     suspend fun episode(id: String): Episode?
     suspend fun checkFeed(url: String): Availability
+    /** Shows, episodes, progress, stars and chapters. */
+    suspend fun library(): Library
+    /** Merges [library] in; progress made on this device is kept. */
+    suspend fun addLibrary(library: Library)
 }
 
 class LibraryRepositoryImpl(
@@ -163,6 +167,10 @@ class LibraryRepositoryImpl(
         dao.observeChapters(episodeId)
 
     override suspend fun episode(id: String): Episode? = dao.episode(id)
+
+    override suspend fun library(): Library = dao.library()
+
+    override suspend fun addLibrary(library: Library) = dao.addLibrary(library)
 
     override suspend fun checkFeed(url: String): Availability {
         if (isSubscribed(url)) return Availability.AlreadySubscribed
