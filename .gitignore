@@ -1,0 +1,28 @@
+# Gradle / Kotlin build output
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# macOS
+.DS_Store
+._*
+
+# Secrets and signing keys
+.env
+credentials/
+*.jks
+*.keystore
+keystore.properties
+
+# Claude Code local settings
+.claude/settings.local.json

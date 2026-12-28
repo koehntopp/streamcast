@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StreamCast</string>
+
+    <!-- Top bar / library -->
+    <string name="add_podcast">Add podcast</string>
+    <string name="more_options">More options</string>
+    <string name="import_opml">Import OPML</string>
+    <string name="export_opml">Export OPML</string>
+    <string name="theme">Theme</string>
+    <string name="clear_filter">Show all podcasts</string>
+    <string name="empty_library">No episodes yet.\nTap + to add a podcast, or import an OPML file from the menu.</string>
+
+    <!-- Episode row -->
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="listened">Listened</string>
+    <string name="played_time">%1$s played</string>
+
+    <!-- Player bar -->
+    <string name="no_chapters">No chapters</string>
+    <string name="chapters">Chapters</string>
+    <string name="nothing_playing">Nothing playing</string>
+    <string name="skip_back_30">Back 30 seconds</string>
+    <string name="skip_forward_30">Forward 30 seconds</string>
+    <string name="chapter_back">Previous chapter</string>
+    <string name="chapter_forward">Next chapter</string>
+
+    <!-- Add podcast dialog -->
+    <string name="search_or_paste_url">Search or paste a feed URL</string>
+    <string name="close">Close</string>
+
+    <!-- Import dialog -->
+    <string name="import_subscriptions">Import subscriptions</string>
+    <string name="select_all">Select all</string>
+    <string name="deselect_all">Deselect all</string>
+    <string name="already_subscribed">Already subscribed</string>
+    <string name="unavailable">Unavailable: %1$s</string>
+    <string name="import_count">Import (%1$d)</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Unsubscribe -->
+    <string name="unsubscribe">Unsubscribe</string>
+    <string name="unsubscribe_confirm_title">Unsubscribe from %1$s?</string>
+    <string name="unsubscribe_confirm_body">This removes the show and its %1$d episode(s), including listening positions. This cannot be undone.</string>
+
+    <!-- Episode menu -->
+    <string name="mark_listened">Mark listened</string>
+    <string name="mark_new">Mark new</string>
+    <string name="show_only">Show only %1$s</string>
+
+    <!-- Theme dialog -->
+    <string name="theme_auto">Auto (follow system)</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <!-- Messages -->
+    <string name="importing">Importing…</string>
+</resources>

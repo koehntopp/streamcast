@@ -1,0 +1,377 @@
+package de.koehntopp.streamcast.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.koehntopp.streamcast.R
+import de.koehntopp.streamcast.data.Availability
+import de.koehntopp.streamcast.data.Podcast
+import de.koehntopp.streamcast.settings.ThemeMode
+
+/** Search field that also accepts a pasted feed URL (ADR 0004). */
+@Composable
+fun AddPodcastDialog(state: MainUiState, viewModel: MainViewModel) {
+    AlertDialog(
+        onDismissRequest = viewModel::closeDialog,
+        title = { Text(stringResource(R.string.add_podcast)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = state.addQuery,
+                    onValueChange = viewModel::onQueryChange,
+                    label = { Text(stringResource(R.string.search_or_paste_url)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.addBusy) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                    )
+                }
+                state.addError?.let { error ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (state.addResults.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        items(state.addResults, key = { it.feedUrl }) { result ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.subscribeToUrl(result.feedUrl) }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = result.title,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = result.author,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = viewModel::closeDialog) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+/**
+ * OPML import step 2: every feed was checked for availability; duplicates and
+ * broken feeds are shown disabled (ADR 0004).
+ */
+@Composable
+fun ImportSelectDialog(
+    candidates: List<ImportCandidate>,
+    onConfirm: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val selectableUrls = candidates.filter { it.selectable }.map { it.feedUrl }
+    var selected by remember { mutableStateOf(selectableUrls.toSet()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.import_subscriptions)) },
+        text = {
+            Column {
+                TextButton(
+                    onClick = {
+                        selected =
+                            if (selected.size == selectableUrls.size) emptySet()
+                            else selectableUrls.toSet()
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            if (selected.size == selectableUrls.size) R.string.deselect_all
+                            else R.string.select_all,
+                        ),
+                    )
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(candidates, key = { it.feedUrl }) { candidate ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = candidate.selectable) {
+                                    selected = if (candidate.feedUrl in selected) {
+                                        selected - candidate.feedUrl
+                                    } else {
+                                        selected + candidate.feedUrl
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = candidate.feedUrl in selected,
+                                onCheckedChange = null,
+                                enabled = candidate.selectable,
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp),
+                            ) {
+                                Text(
+                                    text = candidate.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (candidate.selectable) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                                Text(
+                                    text = when (val availability = candidate.availability) {
+                                        Availability.AlreadySubscribed ->
+                                            stringResource(R.string.already_subscribed)
+
+                                        is Availability.Unavailable ->
+                                            stringResource(R.string.unavailable, availability.reason)
+
+                                        Availability.Available -> candidate.feedUrl
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(selected.toList()) },
+                enabled = selected.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.import_count, selected.size))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun ImportingDialog(message: String) {
+    AlertDialog(
+        onDismissRequest = {},
+        confirmButton = {},
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                Text(message)
+            }
+        },
+    )
+}
+
+@Composable
+fun ThemeDialog(
+    current: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.theme)) },
+        text = {
+            Column {
+                ThemeMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(mode) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == mode, onClick = null)
+                        Text(
+                            text = stringResource(mode.labelRes()),
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+private fun ThemeMode.labelRes(): Int = when (this) {
+    ThemeMode.AUTO -> R.string.theme_auto
+    ThemeMode.LIGHT -> R.string.theme_light
+    ThemeMode.DARK -> R.string.theme_dark
+}
+
+@Composable
+fun UnsubscribeConfirmDialog(
+    podcast: Podcast,
+    episodeCount: Int,
+    onConfirm: (Podcast) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(R.string.unsubscribe_confirm_title, podcast.title))
+        },
+        text = {
+            Text(stringResource(R.string.unsubscribe_confirm_body, episodeCount))
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(podcast) },
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.unsubscribe))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+/** Long-press menu on an episode row (ADR 0001). */
+@Composable
+fun EpisodeMenuDialog(
+    state: MainUiState,
+    episodeId: String,
+    viewModel: MainViewModel,
+) {
+    val row = state.rows.firstOrNull { it.episode.id == episodeId }
+    val podcast = row?.podcast
+    val filtering = podcast != null && state.filterFeedUrl == podcast.feedUrl
+
+    AlertDialog(
+        onDismissRequest = viewModel::closeDialog,
+        text = {
+            Column {
+                MenuAction(stringResource(R.string.mark_listened)) {
+                    viewModel.markListened(episodeId)
+                }
+                MenuAction(stringResource(R.string.mark_new)) {
+                    viewModel.markNew(episodeId)
+                }
+                if (podcast != null) {
+                    val filterLabel = if (filtering) {
+                        stringResource(R.string.clear_filter)
+                    } else {
+                        stringResource(R.string.show_only, podcast.title)
+                    }
+                    MenuAction(filterLabel) {
+                        viewModel.setFilter(if (filtering) null else podcast.feedUrl)
+                    }
+                    MenuAction(stringResource(R.string.unsubscribe), destructive = true) {
+                        viewModel.requestUnsubscribe(podcast)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = viewModel::closeDialog) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MenuAction(
+    text: String,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = if (destructive) {
+            ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.error,
+            )
+        } else {
+            ButtonDefaults.textButtonColors()
+        },
+    ) {
+        Text(text, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+    }
+}

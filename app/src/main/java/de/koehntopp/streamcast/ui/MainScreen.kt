@@ -1,0 +1,604 @@
+package de.koehntopp.streamcast.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay30
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import de.koehntopp.streamcast.R
+import de.koehntopp.streamcast.chapter.ChapterNav
+import de.koehntopp.streamcast.data.Chapter
+import de.koehntopp.streamcast.data.EpisodeState
+import de.koehntopp.streamcast.player.PlayerUiState
+import java.util.Locale
+
+/**
+ * The one and only screen (ADR 0001): episode list, persistent player bar,
+ * and every dialog hung off it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+    viewModel: MainViewModel,
+    onImportOpml: () -> Unit,
+    onExportOpml: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.message) {
+        val message = state.message
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.consumeMessage()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            LibraryTopBar(
+                state = state,
+                onAdd = viewModel::openAddDialog,
+                onImport = onImportOpml,
+                onExport = onExportOpml,
+                onTheme = viewModel::openThemeDialog,
+                onClearFilter = { viewModel.setFilter(null) },
+            )
+        },
+        bottomBar = {
+            // The player is always visible, even when nothing is playing
+            // (device feedback): controls stay disabled until connected.
+            PlayerBar(state, viewModel)
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        if (state.rows.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.empty_library),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(32.dp),
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                items(state.rows, key = { it.episode.id }) { row ->
+                    EpisodeRow(
+                        row = row,
+                        isCurrent = state.nowPlaying?.id == row.episode.id,
+                        isPlaying = state.player.isPlaying,
+                        onPlay = { viewModel.playEpisode(row) },
+                        onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
+                    )
+                }
+            }
+        }
+    }
+
+    when (val dialog = state.dialog) {
+        is MainDialog.AddPodcast -> AddPodcastDialog(state, viewModel)
+        is MainDialog.Importing -> ImportingDialog(
+            state.importProgress ?: stringResource(R.string.importing),
+        )
+
+        is MainDialog.ImportSelect -> ImportSelectDialog(
+            candidates = dialog.candidates,
+            onConfirm = viewModel::confirmImport,
+            onDismiss = viewModel::closeDialog,
+        )
+
+        is MainDialog.Theme -> ThemeDialog(
+            current = state.themeMode,
+            onSelect = viewModel::setThemeMode,
+            onDismiss = viewModel::closeDialog,
+        )
+
+        is MainDialog.UnsubscribeConfirm -> UnsubscribeConfirmDialog(
+            podcast = dialog.podcast,
+            episodeCount = dialog.episodeCount,
+            onConfirm = viewModel::confirmUnsubscribe,
+            onDismiss = viewModel::closeDialog,
+        )
+
+        is MainDialog.EpisodeMenu -> EpisodeMenuDialog(
+            state = state,
+            episodeId = dialog.episode.id,
+            viewModel = viewModel,
+        )
+
+        MainDialog.None -> Unit
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryTopBar(
+    state: MainUiState,
+    onAdd: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onTheme: () -> Unit,
+    onClearFilter: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = {
+            Text(
+                text = state.filterTitle ?: stringResource(R.string.app_name),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        actions = {
+            if (state.filterFeedUrl != null) {
+                IconButton(onClick = onClearFilter) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.clear_filter))
+                }
+            }
+            IconButton(onClick = onAdd) {
+                Icon(Icons.Filled.Add, stringResource(R.string.add_podcast))
+            }
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options))
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.import_opml)) },
+                    onClick = { menuOpen = false; onImport() },
+                    leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_opml)) },
+                    onClick = { menuOpen = false; onExport() },
+                    leadingIcon = { Icon(Icons.Filled.FileUpload, null) },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.theme)) },
+                    onClick = { menuOpen = false; onTheme() },
+                    leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun EpisodeRow(
+    row: EpisodeRow,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val episode = row.episode
+    // Fixed footprint for cover and play button on every row, so played and
+    // unplayed episodes look identical apart from the progress strip (device
+    // feedback; ADR 0001).
+    val artSize = 64.dp
+    val stateText = when {
+        episode.state == EpisodeState.LISTENED ->
+            stringResource(R.string.listened)
+
+        episode.positionMs > 0 ->
+            stringResource(R.string.played_time, TimeUtil.formatMs(episode.positionMs))
+
+        else -> null
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onPlay, onLongClick = onLongPress),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Cover(
+                url = episode.artworkUrl ?: row.podcast.artworkUrl,
+                modifier = Modifier.size(artSize),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = episode.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = listOfNotNull(
+                        stateText,
+                        TimeUtil.formatDateCompact(episode.publishedAt).takeIf { it.isNotEmpty() },
+                        TimeUtil.formatDurationShort(episode.durationMs).takeIf { it.isNotEmpty() },
+                        row.podcast.title,
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            // Play button: same footprint as the cover, filled and square so its
+            // filled area visually matches the cover (a circle inside the same box
+            // reads as smaller — device feedback; ADR 0001).
+            FilledIconButton(
+                onClick = onPlay,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.size(artSize),
+            ) {
+                Icon(
+                    imageVector = if (isCurrent && isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        if (isCurrent && isPlaying) R.string.pause else R.string.play,
+                    ),
+                    modifier = Modifier.fillMaxSize(0.5f),
+                )
+            }
+        }
+        // Progress strip below every item, spanning from the cover's left
+        // corner to the button's right corner — not literally edge to edge
+        // (device feedback).
+        LinearProgressIndicator(
+            progress = { TimeUtil.progressFraction(episode) },
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(4.dp),
+        )
+    }
+}
+
+@Composable
+private fun Cover(url: String?, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.PlayArrow,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxSize(0.4f),
+        )
+        if (url != null) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
+    val player = state.player
+    val chapters = state.chapters
+    val backTarget = ChapterNav.backTarget(chapters, player.positionMs)
+    val nextTarget = ChapterNav.nextTarget(chapters, player.positionMs)
+    // Now-playing episode plus its show, for the header row (device feedback:
+    // the player must show title and cover, not just transport controls).
+    val nowRow = state.player.mediaUri?.let { uri ->
+        state.rows.firstOrNull { it.episode.audioUrl == uri }
+    }
+
+    Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Cover(
+                    url = nowRow?.episode?.artworkUrl ?: nowRow?.podcast?.artworkUrl,
+                    modifier = Modifier.size(40.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = nowRow?.episode?.title
+                            ?: stringResource(R.string.nothing_playing),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (nowRow == null) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (nowRow != null) {
+                        Text(
+                            text = nowRow.podcast.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                // Chapter title: dropdown when the feed has chapters, static
+                // text when it does not (ADR 0001).
+                if (chapters.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_chapters),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    ChapterPicker(
+                        chapters = chapters,
+                        currentIndex = state.currentChapterIndex,
+                        onSelect = viewModel::selectChapter,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = TimeUtil.formatMs(player.positionMs),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                SeekBarWithBubble(
+                    positionMs = player.positionMs,
+                    durationMs = player.durationMs,
+                    enabled = player.durationMs > 0,
+                    onSeek = viewModel::seekTo,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+                Text(
+                    text = if (player.durationMs > 0) {
+                        "-" + TimeUtil.formatMs(player.durationMs - player.positionMs)
+                    } else {
+                        ""
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Skip buttons stay active without chapters (ADR 0001).
+                IconButton(onClick = { viewModel.skip(-30_000) }, enabled = player.isConnected) {
+                    Icon(Icons.Filled.Replay30, stringResource(R.string.skip_back_30))
+                }
+                IconButton(
+                    onClick = viewModel::chapterBack,
+                    enabled = backTarget != null,
+                ) {
+                    Icon(Icons.Filled.SkipPrevious, stringResource(R.string.chapter_back))
+                }
+                FilledIconButton(
+                    onClick = viewModel::playPause,
+                    enabled = player.isConnected,
+                    modifier = Modifier.size(56.dp),
+                ) {
+                    Icon(
+                        imageVector = if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(
+                            if (player.isPlaying) R.string.pause else R.string.play,
+                        ),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                IconButton(
+                    onClick = viewModel::chapterForward,
+                    enabled = nextTarget != null,
+                ) {
+                    Icon(Icons.Filled.SkipNext, stringResource(R.string.chapter_forward))
+                }
+                IconButton(onClick = { viewModel.skip(30_000) }, enabled = player.isConnected) {
+                    Icon(Icons.Filled.Forward30, stringResource(R.string.skip_forward_30))
+                }
+            }
+        }
+    }
+}
+
+/** Compact chapter picker: a small pill trigger instead of a full text field. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChapterPicker(
+    chapters: List<Chapter>,
+    currentIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = chapters.getOrNull(currentIndex)?.title?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.chapters),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 120.dp),
+            )
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = stringResource(R.string.chapters),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            chapters.forEachIndexed { index, chapter ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            chapter.title.ifBlank {
+                                String.format(Locale.US, "Chapter %d", index + 1)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(index)
+                    },
+                    leadingIcon = if (index == currentIndex) {
+                        { Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(18.dp)) }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Draggable seek position; while dragging, a time bubble follows the thumb
+ * (ADR 0001).
+ */
+@Composable
+private fun SeekBarWithBubble(
+    positionMs: Long,
+    durationMs: Long,
+    enabled: Boolean,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val baseFraction =
+        if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val shown = dragFraction ?: baseFraction
+
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        Slider(
+            value = shown,
+            onValueChange = { fraction -> if (enabled) dragFraction = fraction },
+            onValueChangeFinished = {
+                dragFraction?.let { onSeek(TimeUtil.seekFractionToMs(it, durationMs)) }
+                dragFraction = null
+            },
+            valueRange = 0f..1f,
+            enabled = enabled,
+        )
+        dragFraction?.let { fraction ->
+            val density = LocalDensity.current
+            val bubbleHalf = with(density) { 32.dp.toPx() }
+            // Keep the bubble inside the track: its centre follows the thumb,
+            // clamped half a bubble width from either edge.
+            val centerX = (fraction * width).coerceIn(bubbleHalf, width - bubbleHalf)
+            val xPx = centerX - width / 2f
+            Surface(
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = with(density) { xPx.toDp() }, y = (-14).dp),
+            ) {
+                Text(
+                    text = TimeUtil.formatMs(TimeUtil.seekFractionToMs(fraction, durationMs)),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}

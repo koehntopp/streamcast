@@ -1,0 +1,53 @@
+# 0001 — Single-page player UI
+
+Status: proposed (2026-12-28)
+
+## Context
+
+The player is used mainly while driving and one-handed. The user wants no page
+switching: the latest episodes and the current playback must live on one screen,
+with controls large enough to hit without looking.
+
+## Decision
+
+One Activity, Jetpack Compose, no navigation graph in v1. The screen is a fixed
+vertical stack:
+
+1. Top bar: "Latest Episodes" title, an add-podcast button (+, opens an
+   add-podcast dialog with a search field; a pasted feed URL is added directly,
+   see ADR 0004), and an overflow menu holding Import OPML, Export OPML, and
+   Theme. No standalone search button. Import OPML opens a feed-selection
+   dialog with availability check and "Select all" (ADR 0003). Theme opens a
+   dialog with Auto / Dark / Light.
+2. Episode list (LazyColumn): each row has a 64dp cover on the left, title,
+   date and a played-progress bar in the middle, and a play/pause button on the
+   right that is exactly the same 64dp square as the cover. Long-press on a row
+   opens a context menu with four actions: Mark listened, Mark new,
+   Unsubscribe (the show the episode belongs to; see ADR 0003), and a filter
+   toggle — "Show only <show name>" when the list is unfiltered, "Show all
+   podcasts" when the row's show is already the active filter. While filtered,
+   the list shows only that show's episodes and the top bar title becomes the
+   show name with a clear (×) affordance that returns to the unfiltered view.
+3. Bottom player, always visible: thin overall progress line that doubles as
+   the seek bar — the user can drag along it to scrub the playback position,
+   with a time bubble showing the target position while dragging and a
+   comfortable-enlarged touch area (the visual line stays thin but the gesture
+   target is at least 48dp tall), then mini cover,
+   chapter title with dropdown (opens the chapter list), and the control row:
+   chapter back, skip back 30s, play/pause (68dp), skip forward 30s, chapter
+   forward. Elapsed and remaining time below.
+
+All touch targets are at least 48dp; the row play button is 64dp and matches
+the cover size for muscle memory in the car.
+
+## Consequences
+
+- The screen owns all visible state; a LazyColumn is required because the list
+  can hold hundreds of episodes.
+- Adding settings or subscription management later forces a navigation decision
+  (bottom sheet or second screen). Not solved here.
+- The chapter title dropdown doubles as the chapter list entry point; if a feed
+  has no chapters the dropdown and chapter buttons degrade (see ADR 0003).
+- The seek bar is the bottom player's progress line only; the row progress
+  bars in the episode list stay display-only so a stray touch in a scrolling
+  list cannot seek.
