@@ -341,7 +341,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `tapping an episode opens its full text without playing it`() = runTest(testDispatcher) {
+    fun `tapping an episode opens its info and only the button there plays it`() = runTest(testDispatcher) {
         repo.podcastsFlow.value = listOf(showA)
         repo.episodesFlow.value = listOf(episode("1").copy(description = "All about it"))
         val vm = newViewModel()
@@ -352,6 +352,10 @@ class MainViewModelTest {
         assertEquals("All about it", dialog.row.episode.description)
         assertEquals(showA, dialog.row.podcast)
         assertTrue(playback.played.isEmpty())
+
+        vm.playEpisode(dialog.row)
+        assertEquals(listOf("1"), playback.playedIds)
+        assertEquals(MainDialog.None, vm.uiState.value.dialog)
     }
 
     @Test

@@ -6,7 +6,7 @@ Status: proposed (2026-12-28)
 
 The app is one screen with real state: playback position, chapters, progress
 bars, subscriptions. The user asked for tests covering the build, including the
-car-friendly geometry (row play button same size as the cover).
+car-friendly geometry (large touch targets).
 
 ## Decision
 
@@ -28,13 +28,14 @@ car-friendly geometry (row play button same size as the cover).
   - ViewModels: library list state (including the show-only filter and clearing
     it), player state transitions, add/remove subscription.
 - Compose UI tests (instrumented):
-  - Row geometry: play button bounds equal the cover bounds (64dp), targets >= 48dp.
+  - Geometry: the play button in the episode dialog is 72dp, targets >= 48dp.
   - Bottom bar shows all five controls and the chapter dropdown; dropdown opens
     a chapter list with titles and timestamps.
   - Episode without chapters: there is no chapter line, chapter back/forward
     are disabled, skip buttons stay enabled.
-  - Tapping a row play button loads that episode into the bottom player
-    (fake media source); the active row shows the pause icon.
+  - Tapping a row opens the episode dialog; its play button loads the episode
+    into the bottom player (fake media source) and closes the dialog. For the
+    playing episode the button shows the pause icon.
   - Top bar: + opens the add dialog with a search field, menu shows
     Import/Export OPML entries.
   - Long-press on a row opens a context menu with "Mark listened",
@@ -61,7 +62,7 @@ car-friendly geometry (row play button same size as the cover).
 
 ## Consequences
 
-- Geometry assertions (button == cover size) are explicit tests, not eyeballing.
+- Geometry assertions are explicit tests, not eyeballing.
 - Fake fetcher and fake media source keep the suite fast and deterministic.
 - Anything needing a real device (Bluetooth, Android Auto) is out of scope for
   automated tests and gets a manual checklist.

@@ -257,7 +257,9 @@ class MainViewModel(
 
     // --------------------------------------------------------------- playback
 
+    /** The button in the info window, which closes. */
     fun playEpisode(row: EpisodeRow) {
+        closeDialog()
         val nowPlaying = _uiState.value.nowPlaying
         if (nowPlaying?.id == row.episode.id) {
             playback.playPause()

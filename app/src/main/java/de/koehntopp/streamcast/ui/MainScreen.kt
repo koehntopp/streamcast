@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Replay30
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -163,8 +164,6 @@ fun MainScreen(
                     EpisodeRow(
                         row = row,
                         isCurrent = state.nowPlaying?.id == row.episode.id,
-                        isPlaying = state.player.isPlaying,
-                        onPlay = { viewModel.playEpisode(row) },
                         onOpenInfo = { viewModel.openEpisodeInfo(row.episode.id) },
                         onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
                     )
@@ -240,6 +239,8 @@ fun MainScreen(
 
         is MainDialog.EpisodeInfo -> EpisodeInfoDialog(
             row = dialog.row,
+            isPlaying = state.player.isPlaying && state.nowPlaying?.id == dialog.row.episode.id,
+            onPlay = { viewModel.playEpisode(dialog.row) },
             onToggleStar = { viewModel.toggleStar(dialog.row.episode.id) },
             onDismiss = viewModel::closeDialog,
         )
@@ -359,16 +360,10 @@ private const val MORE_KEY = "more"
 private fun EpisodeRow(
     row: EpisodeRow,
     isCurrent: Boolean,
-    isPlaying: Boolean,
-    onPlay: () -> Unit,
     onOpenInfo: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val episode = row.episode
-    // Fixed footprint for cover and play button on every row, so played and
-    // unplayed episodes look identical apart from the progress strip (device
-    // feedback; ADR 0001).
-    val artSize = 64.dp
     // Unplayed stands out, finished steps back, started is in between. The
     // loaded episode is never greyed out, or it would be hard to read on its
     // highlight.
@@ -402,18 +397,18 @@ private fun EpisodeRow(
         ) {
             Cover(
                 url = episode.artworkUrl ?: row.podcast.artworkUrl,
-                modifier = Modifier.size(artSize),
+                modifier = Modifier.size(64.dp),
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row {
                     if (episode.starred) {
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = stringResource(R.string.starred),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .padding(end = 4.dp)
+                                .padding(top = 2.dp, end = 4.dp)
                                 .size(20.dp),
                         )
                     }
@@ -422,7 +417,7 @@ private fun EpisodeRow(
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (episode.state == EpisodeState.NEW) FontWeight.Bold else null,
                         color = if (greyedOut) finishedColor else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -444,25 +439,9 @@ private fun EpisodeRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            // Round like the player's button, as wide as the cover (device
-            // feedback; ADR 0001).
-            FilledIconButton(
-                onClick = onPlay,
-                modifier = Modifier.size(artSize),
-            ) {
-                Icon(
-                    imageVector = if (isCurrent && isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(
-                        if (isCurrent && isPlaying) R.string.pause else R.string.play,
-                    ),
-                    modifier = Modifier.fillMaxSize(0.5f),
-                )
-            }
         }
-        // Progress strip below every item, spanning from the cover's left
-        // corner to the button's right corner — not literally edge to edge
-        // (device feedback).
+        // Progress strip below every item, starting at the cover's left corner
+        // and not literally edge to edge (device feedback).
         LinearProgressIndicator(
             progress = { TimeUtil.progressFraction(episode) },
             modifier = Modifier
@@ -482,7 +461,8 @@ private fun Cover(url: String?, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.PlayArrow,
+            // Not a play arrow: tapping the cover opens the episode info.
+            imageVector = Icons.Filled.Podcasts,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxSize(0.4f),

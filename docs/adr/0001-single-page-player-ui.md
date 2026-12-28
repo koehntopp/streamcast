@@ -19,9 +19,10 @@ vertical stack:
    Theme. No standalone search button. Import OPML opens a feed-selection
    dialog with availability check and "Select all" (ADR 0003). Theme opens a
    dialog with Auto / Dark / Light.
-2. Episode list (LazyColumn): each row has a 64dp cover on the left, title,
-   date and a played-progress bar in the middle, and a play/pause button on the
-   right: round like the one in the player, 64dp across like the cover.
+2. Episode list (LazyColumn): each row has a 64dp cover on the left, then
+   the title (up to two lines), date and a played-progress bar. There is no
+   play button in the row, which leaves the room to the title (device feedback,
+   2026-12-28).
    Unplayed titles are bold, finished episodes are light grey and move to the
    end of the list; both parts are sorted newest first. The
    list goes back 4 weeks; a "More…" button before the finished episodes adds
@@ -29,7 +30,9 @@ vertical stack:
    back to 4 weeks; reading its text does not. Starred episodes come first,
    newest first and regardless of age, until they are finished. Started
    episodes and the newest one of each show are always listed, and a list
-   filtered to one show is complete. A tap on the row opens a dialog with the full episode text; only the button plays. Long-press on a row
+   filtered to one show is complete. A tap on the row opens
+   a dialog with the full episode text and, centred below it, a 72dp play/pause
+   button, which also closes the dialog. Long-press on a row
    opens a context menu with five actions: Star, Mark listened, Mark new,
    Unsubscribe (the show the episode belongs to; see ADR 0003), and a filter
    toggle — "Show only <show name>" when the list is unfiltered, "Show all
@@ -48,8 +51,8 @@ vertical stack:
    2026-12-28); instead, the playing episode has a coloured background in the
    list. Without chapters the chapter line is left out.
 
-All touch targets are at least 48dp; the row play button is 64dp and matches
-the cover size for muscle memory in the car.
+All touch targets are at least 48dp. Starting an episode takes two taps, both
+on large targets: the row, then the button in the dialog.
 
 ## Consequences
 

@@ -2,6 +2,7 @@ package de.koehntopp.streamcast.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +17,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -328,9 +332,15 @@ fun UnsubscribeConfirmDialog(
     )
 }
 
-/** Full episode text, opened by tapping a row (ADR 0001). */
+/** Play button and full episode text, opened by tapping a row (ADR 0001). */
 @Composable
-fun EpisodeInfoDialog(row: EpisodeRow, onToggleStar: () -> Unit, onDismiss: () -> Unit) {
+fun EpisodeInfoDialog(
+    row: EpisodeRow,
+    isPlaying: Boolean,
+    onPlay: () -> Unit,
+    onToggleStar: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val episode = row.episode
     val linkStyle = SpanStyle(
         color = MaterialTheme.colorScheme.primary,
@@ -362,12 +372,7 @@ fun EpisodeInfoDialog(row: EpisodeRow, onToggleStar: () -> Unit, onDismiss: () -
             }
         },
         text = {
-            // Stays a small window; long texts scroll.
-            Column(
-                Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
+            Column {
                 Text(
                     text = listOf(
                         row.podcast.title,
@@ -377,15 +382,37 @@ fun EpisodeInfoDialog(row: EpisodeRow, onToggleStar: () -> Unit, onDismiss: () -
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(12.dp))
+                // Stays a small window; long texts scroll.
                 Text(
                     text = notes ?: AnnotatedString(stringResource(R.string.no_description)),
                     style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
                 )
             }
         },
+        // Below the scrolling text, so the play button is always in reach.
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
+            Box(Modifier.fillMaxWidth()) {
+                FilledIconButton(
+                    onClick = onPlay,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(72.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.pause else R.string.play,
+                        ),
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+                    Text(stringResource(R.string.close))
+                }
             }
         },
     )
