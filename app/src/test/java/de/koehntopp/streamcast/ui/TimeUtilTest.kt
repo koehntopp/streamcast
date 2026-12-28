@@ -52,6 +52,16 @@ class TimeUtilTest {
     }
 
     @Test
+    fun `formatTimeLeft counts down and never drops below a minute`() {
+        fun left(positionMs: Long) =
+            TimeUtil.formatTimeLeft(episode(positionMs = positionMs, durationMs = 87 * 60_000L))
+        assertEquals("1 hr 27 min", left(11_000))
+        assertEquals("40 min", left(47 * 60_000L))
+        assertEquals("1 min", left(87 * 60_000L - 5_000))
+        assertEquals("1 min", left(90 * 60_000L))
+    }
+
+    @Test
     fun `seekFractionToMs clamps at both ends`() {
         assertEquals(50_000L, TimeUtil.seekFractionToMs(0.5f, 100_000))
         assertEquals(0L, TimeUtil.seekFractionToMs(-0.2f, 100_000))

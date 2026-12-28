@@ -11,7 +11,7 @@ import de.koehntopp.streamcast.settings.ThemeMode
 // Amber accent, matching the launcher icon and the mockups.
 private val AmberLight = Color(0xFF9A4D00)
 private val AmberLightContainer = Color(0xFFFFDDBB)
-private val AmberDark = Color(0xFFFFB866)
+val AmberDark = Color(0xFFFFB866)
 private val AmberDarkContainer = Color(0xFF72390A)
 
 private val LightColors = lightColorScheme(

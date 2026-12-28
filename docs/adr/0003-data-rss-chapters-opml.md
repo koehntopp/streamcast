@@ -44,7 +44,7 @@ and must exchange subscription lists with other podcast apps via OPML.
   produces an error message; the dialog stays open.
 - Episode state: new / in progress / listened. "Mark listened" sets progress to
   100% and state to listened; "Mark new" resets progress to 0 and state to
-  new. The row progress bar reflects progress.
+  new. The bar on the cover shows it while in progress.
 - Unsubscribe: the episode long-press menu unsubscribes from the SHOW the
   episode belongs to. It removes the show and its episodes from the library.
   If the unsubscribed show contains the episode currently playing, playback

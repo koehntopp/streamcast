@@ -82,6 +82,10 @@ object TimeUtil {
         }
     }
 
+    /** Rest of a started episode, like [formatDurationShort] but at least "1 min". */
+    fun formatTimeLeft(episode: Episode): String =
+        formatDurationShort((episode.durationMs - episode.positionMs).coerceAtLeast(60_000))
+
     /** Maps a 0..1 drag fraction onto a position, clamped at both ends. */
     fun seekFractionToMs(fraction: Float, durationMs: Long): Long =
         if (durationMs <= 0) 0 else (fraction * durationMs).toLong().coerceIn(0, durationMs)

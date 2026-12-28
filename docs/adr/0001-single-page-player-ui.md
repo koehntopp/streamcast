@@ -20,7 +20,10 @@ vertical stack:
    dialog with availability check and "Select all" (ADR 0003). Theme opens a
    dialog with Auto / Dark / Light.
 2. Episode list (LazyColumn): each row has a 64dp cover on the left, then
-   the title (up to two lines), date and a played-progress bar. There is no
+   the title (up to two lines) and a line with date, length and show. Started
+   episodes have a thin progress bar along the bottom edge of the cover and
+   show the time left instead of the length; finished ones have a faded cover.
+   Nothing else separates the rows (device feedback, 2026-12-28). There is no
    play button in the row, which leaves the room to the title (device feedback,
    2026-12-28).
    Unplayed titles are bold, finished episodes are light grey and move to the
@@ -62,6 +65,6 @@ on large targets: the row, then the button in the dialog.
   (bottom sheet or second screen). Not solved here.
 - The chapter title dropdown doubles as the chapter list entry point; if a feed
   has no chapters the dropdown and chapter buttons degrade (see ADR 0003).
-- The seek bar is the bottom player's progress line only; the row progress
-  bars in the episode list stay display-only so a stray touch in a scrolling
+- The seek bar is the bottom player's progress line only; the
+  progress bars on the covers stay display-only so a stray touch in a scrolling
   list cannot seek.

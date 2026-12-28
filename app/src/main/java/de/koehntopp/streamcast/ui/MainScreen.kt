@@ -56,7 +56,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -77,6 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -94,6 +94,7 @@ import de.koehntopp.streamcast.R
 import de.koehntopp.streamcast.chapter.ChapterNav
 import de.koehntopp.streamcast.data.Chapter
 import de.koehntopp.streamcast.data.EpisodeState
+import de.koehntopp.streamcast.ui.theme.AmberDark
 import de.koehntopp.streamcast.player.PlayerUiState
 import java.util.Locale
 
@@ -369,16 +370,17 @@ private fun EpisodeRow(
     // highlight.
     val greyedOut = episode.section == ListSection.FINISHED && !isCurrent
     val finishedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-    val stateText = when {
-        episode.state == EpisodeState.LISTENED ->
-            stringResource(R.string.listened)
-
-        episode.positionMs > 0 ->
-            stringResource(R.string.played_time, TimeUtil.formatMs(episode.positionMs))
-
+    val finished = episode.state == EpisodeState.LISTENED
+    val started = !finished && episode.positionMs > 0
+    val duration = TimeUtil.formatDurationShort(episode.durationMs)
+    val timeText = when {
+        finished -> stringResource(R.string.listened)
+        started && episode.durationMs > 0 ->
+            stringResource(R.string.time_left, TimeUtil.formatTimeLeft(episode))
+        started -> stringResource(R.string.played_time, TimeUtil.formatMs(episode.positionMs))
         else -> null
     }
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (isCurrent) playingBackground() else Color.Transparent)
@@ -387,73 +389,63 @@ private fun EpisodeRow(
                 onClickLabel = stringResource(R.string.show_info),
                 onClick = onOpenInfo,
                 onLongClick = onLongPress,
-            ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Cover(
-                url = episode.artworkUrl ?: row.podcast.artworkUrl,
-                modifier = Modifier.size(64.dp),
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row {
-                    if (episode.starred) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = stringResource(R.string.starred),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(top = 2.dp, end = 4.dp)
-                                .size(20.dp),
-                        )
-                    }
-                    Text(
-                        text = episode.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (episode.state == EpisodeState.NEW) FontWeight.Bold else null,
-                        color = if (greyedOut) finishedColor else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(
+            url = episode.artworkUrl ?: row.podcast.artworkUrl,
+            // Only started episodes have a bar, so they stand out (ADR 0001).
+            progress = if (started) TimeUtil.progressFraction(episode) else 0f,
+            modifier = Modifier
+                .size(64.dp)
+                .alpha(if (greyedOut) 0.5f else 1f),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row {
+                if (episode.starred) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = stringResource(R.string.starred),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 2.dp, end = 4.dp)
+                            .size(20.dp),
                     )
                 }
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = listOfNotNull(
-                        stateText,
-                        TimeUtil.formatDateCompact(episode.publishedAt).takeIf { it.isNotEmpty() },
-                        TimeUtil.formatDurationShort(episode.durationMs).takeIf { it.isNotEmpty() },
-                        row.podcast.title,
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (greyedOut) {
-                        finishedColor
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
+                    text = episode.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (episode.state == EpisodeState.NEW) FontWeight.Bold else null,
+                    color = if (greyedOut) finishedColor else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = listOfNotNull(
+                    timeText,
+                    TimeUtil.formatDateCompact(episode.publishedAt).takeIf { it.isNotEmpty() },
+                    duration.takeIf { it.isNotEmpty() && !started && !finished },
+                    row.podcast.title,
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (greyedOut) {
+                    finishedColor
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        // Progress strip below every item, starting at the cover's left corner
-        // and not literally edge to edge (device feedback).
-        LinearProgressIndicator(
-            progress = { TimeUtil.progressFraction(episode) },
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .height(4.dp),
-        )
     }
 }
 
 @Composable
-private fun Cover(url: String?, modifier: Modifier = Modifier) {
+private fun Cover(url: String?, progress: Float, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -474,6 +466,25 @@ private fun Cover(url: String?, modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+        if (progress > 0f) {
+            // Dark track and light amber in both themes: they lie on the artwork,
+            // not on the screen background.
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .background(Color.Black.copy(alpha = 0.65f)),
+            ) {
+                Box(
+                    Modifier
+                        // Visible even when only just started.
+                        .fillMaxWidth(progress.coerceAtLeast(0.08f))
+                        .height(6.dp)
+                        .background(AmberDark),
+                )
+            }
         }
     }
 }

@@ -15,6 +15,7 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="listened">Listened</string>
+    <string name="time_left">%1$s left</string>
     <string name="played_time">%1$s played</string>
 
     <!-- Player bar -->
