@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import de.koehntopp.streamcast.data.Availability
 import de.koehntopp.streamcast.data.Chapter
 import de.koehntopp.streamcast.data.Episode
+import de.koehntopp.streamcast.data.EpisodeState
 import de.koehntopp.streamcast.data.LibraryRepository
 import de.koehntopp.streamcast.data.Podcast
 import de.koehntopp.streamcast.feed.FeedException
@@ -318,6 +319,23 @@ class MainViewModelTest {
             assertNull(vm.uiState.value.addError)
             assertFalse(vm.uiState.value.addBusy)
         }
+
+    @Test
+    fun `finished episodes go last, otherwise the order is kept`() = runTest(testDispatcher) {
+        repo.episodesFlow.value = listOf(
+            episode("1").copy(state = EpisodeState.LISTENED),
+            episode("2"),
+            episode("3").copy(state = EpisodeState.IN_PROGRESS),
+            episode("4").copy(state = EpisodeState.LISTENED),
+            episode("5"),
+        )
+        val vm = newViewModel()
+        runCurrent()
+        assertEquals(
+            listOf("2", "3", "5", "1", "4"),
+            vm.uiState.value.rows.map { it.episode.id },
+        )
+    }
 
     @Test
     fun `pull to refresh runs once at a time and reports failures`() = runTest(testDispatcher) {

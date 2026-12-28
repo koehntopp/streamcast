@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -63,6 +65,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +79,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -144,6 +148,8 @@ fun MainScreen(
                 )
             }
         } else {
+            val listState = rememberLazyListState()
+            KeepScrollPosition(listState, state.rows)
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
@@ -152,6 +158,7 @@ fun MainScreen(
                     .padding(padding),
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
@@ -257,6 +264,24 @@ private fun LibraryTopBar(
     )
 }
 
+/**
+ * A LazyColumn follows its first visible item when that item moves. Stay put
+ * instead when the item was finished and went to the end of the list, and at
+ * the very top, where new episodes should come into view.
+ */
+@Composable
+private fun KeepScrollPosition(listState: LazyListState, rows: List<EpisodeRow>) {
+    SideEffect {
+        val index = listState.firstVisibleItemIndex
+        val offset = listState.firstVisibleItemScrollOffset
+        val firstKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+        if (firstKey == null || rows.getOrNull(index)?.episode?.id == firstKey) return@SideEffect
+        val finished =
+            rows.find { it.episode.id == firstKey }?.episode?.state == EpisodeState.LISTENED
+        if (finished || (index == 0 && offset == 0)) listState.requestScrollToItem(index, offset)
+    }
+}
+
 @Composable
 private fun EpisodeRow(
     row: EpisodeRow,
@@ -270,6 +295,11 @@ private fun EpisodeRow(
     // unplayed episodes look identical apart from the progress strip (device
     // feedback; ADR 0001).
     val artSize = 64.dp
+    // Unplayed stands out, finished steps back, started is in between. The
+    // loaded episode is never greyed out, or it would be hard to read on its
+    // highlight.
+    val greyedOut = episode.state == EpisodeState.LISTENED && !isCurrent
+    val finishedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     val stateText = when {
         episode.state == EpisodeState.LISTENED ->
             stringResource(R.string.listened)
@@ -301,6 +331,8 @@ private fun EpisodeRow(
                 Text(
                     text = episode.title,
                     style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (episode.state == EpisodeState.NEW) FontWeight.Bold else null,
+                    color = if (greyedOut) finishedColor else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -313,18 +345,20 @@ private fun EpisodeRow(
                         row.podcast.title,
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (greyedOut) {
+                        finishedColor
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(12.dp))
-            // Play button: same footprint as the cover, filled and square so its
-            // filled area visually matches the cover (a circle inside the same box
-            // reads as smaller — device feedback; ADR 0001).
+            // Round like the player's button, as wide as the cover (device
+            // feedback; ADR 0001).
             FilledIconButton(
                 onClick = onPlay,
-                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.size(artSize),
             ) {
                 Icon(

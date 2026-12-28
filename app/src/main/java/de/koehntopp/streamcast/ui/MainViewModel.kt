@@ -129,6 +129,8 @@ class MainViewModel(
         podcastsByUrl = podcastsCache.associateBy { it.feedUrl }
         val rows = episodesCache
             .filter { filter == null || it.podcastFeedUrl == filter }
+            // Finished episodes go last; the sort is stable, so both parts stay newest first.
+            .sortedBy { it.state == EpisodeState.LISTENED }
             .map(::rowFor)
         _uiState.update { it.copy(rows = rows, podcasts = podcastsCache) }
         updateNowPlaying(_uiState.value.player)
