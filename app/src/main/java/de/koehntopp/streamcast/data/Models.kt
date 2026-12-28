@@ -18,6 +18,7 @@ enum class EpisodeState { NEW, IN_PROGRESS, LISTENED }
     indices = [Index("podcastFeedUrl")],
 )
 data class Episode(
+    /** See [idFor]: unique across shows, unlike the feed's own guid. */
     @PrimaryKey val id: String,
     val podcastFeedUrl: String,
     val title: String,
@@ -29,7 +30,28 @@ data class Episode(
     val durationMs: Long,
     val positionMs: Long = 0,
     val state: EpisodeState = EpisodeState.NEW,
-)
+    /** Chapter file to fetch when the episode is played; null if there is none. */
+    val chaptersUrl: String? = null,
+) {
+    /** Where play starts: the saved position, or 0 once the episode is finished. */
+    val resumePositionMs: Long
+        get() = when {
+            durationMs > 0 && positionMs >= durationMs - END_SLACK_MS -> 0
+            durationMs <= 0 && state == EpisodeState.LISTENED -> 0
+            else -> positionMs
+        }
+
+    companion object {
+        /** Resuming this close to the end would finish at once. */
+        const val END_SLACK_MS = 5_000L
+
+        /**
+         * Guids are only unique within a feed (some shows just use "1", "2"...).
+         * MIGRATION_1_2 builds the same string in SQL; keep them in step.
+         */
+        fun idFor(feedUrl: String, guid: String): String = "$feedUrl|$guid"
+    }
+}
 
 @Entity(tableName = "chapters", primaryKeys = ["episodeId", "position"])
 data class Chapter(

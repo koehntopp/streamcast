@@ -1,5 +1,6 @@
 package de.koehntopp.streamcast.ui
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import de.koehntopp.streamcast.data.Availability
 import de.koehntopp.streamcast.data.Chapter
@@ -26,6 +27,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -255,33 +259,108 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `playback position is saved every five seconds and on pause`() = runTest(testDispatcher) {
-        repo.episodesFlow.value = listOf(episode("1"))
-        runCurrent()
+    fun `playing an episode resumes at its saved position`() = runTest(testDispatcher) {
         val vm = newViewModel()
         runCurrent()
+        vm.playEpisode(EpisodeRow(episode("1").copy(positionMs = 30_000), showA))
+        assertEquals(listOf(30_000L), playback.startPositions)
+        assertEquals(listOf("1"), playback.playedIds)
+    }
 
-        fun push(positionMs: Long, playing: Boolean) {
-            playback.stateFlow.value = PlayerUiState(
-                mediaUri = "https://cdn.example/1.mp3",
-                positionMs = positionMs,
-                isPlaying = playing,
-            )
+    @Test
+    fun `a playback error is reported once per failure`() = runTest(testDispatcher) {
+        val vm = newViewModel()
+        runCurrent()
+        playback.stateFlow.value = PlayerUiState(error = "broken")
+        runCurrent()
+        assertEquals("broken", vm.uiState.value.message)
+
+        vm.consumeMessage()
+        playback.stateFlow.value = PlayerUiState(error = "broken", positionMs = 1)
+        runCurrent()
+        assertNull(vm.uiState.value.message)
+
+        playback.stateFlow.value = PlayerUiState() // retry
+        runCurrent()
+        playback.stateFlow.value = PlayerUiState(error = "broken")
+        runCurrent()
+        assertEquals("broken", vm.uiState.value.message)
+    }
+
+    @Test
+    fun `the player keeps its episode while another show is filtered`() = runTest(testDispatcher) {
+        val vm = newViewModel()
+        playback.stateFlow.value = PlayerUiState(mediaUri = "https://cdn.example/1.mp3")
+        runCurrent()
+        // The library arrives after the player state.
+        repo.podcastsFlow.value = listOf(showA, showB)
+        repo.episodesFlow.value = listOf(episode("1"), episode("2", showB.feedUrl))
+        runCurrent()
+        vm.setFilter(showB.feedUrl)
+
+        assertEquals(listOf("2"), vm.uiState.value.rows.map { it.episode.id })
+        assertEquals("1", vm.uiState.value.nowPlaying?.id)
+        assertEquals(showA, vm.uiState.value.nowPlayingRow?.podcast)
+        assertEquals(listOf("1"), repo.chapterLoads)
+    }
+
+    @Test
+    fun `typing during a search shows neither an error nor a stuck progress bar`() =
+        runTest(testDispatcher) {
+            search.hangOn = "slow"
+            val vm = newViewModel()
+            vm.onQueryChange("slow")
+            advanceTimeBy(MainViewModel.SEARCH_DEBOUNCE_MS + 1)
+            assertTrue(vm.uiState.value.addBusy)
+
+            vm.onQueryChange("s")
             runCurrent()
-            runCurrent()
+            assertNull(vm.uiState.value.addError)
+            assertFalse(vm.uiState.value.addBusy)
         }
 
-        push(0, playing = true) // first tick, under the 5 s threshold
-        assertTrue(repo.positions.isEmpty())
+    @Test
+    fun `pull to refresh runs once at a time and reports failures`() = runTest(testDispatcher) {
+        repo.podcastsFlow.value = listOf(showA, showB)
+        repo.refreshResult = 1
+        val vm = newViewModel()
+        runCurrent()
+        vm.refresh()
+        vm.refresh()
+        runCurrent()
+        assertTrue(vm.uiState.value.isRefreshing)
+        advanceUntilIdle()
+        assertEquals(1, repo.refreshCalls)
+        assertFalse(vm.uiState.value.isRefreshing)
+        assertEquals("Could not refresh 1 of 2 shows", vm.uiState.value.message)
+    }
 
-        push(6_000, playing = true) // 5 s passed: save
-        push(12_000, playing = true) // another 5 s: save
-        push(12_000, playing = false) // paused: save immediately
+    @Test
+    fun `import checks feeds in parallel and can be cancelled`() = runTest(testDispatcher) {
+        repo.checkDelayMs = 10_000
+        val vm = newViewModel()
+        vm.importOpml(opmlThree)
+        advanceTimeBy(10_001) // one timeout's worth, not three
+        assertTrue(vm.uiState.value.dialog is MainDialog.ImportSelect)
 
-        assertEquals(
-            listOf("1" to 6_000L, "1" to 12_000L, "1" to 12_000L),
-            repo.positions,
-        )
+        vm.importOpml(opmlThree)
+        runCurrent()
+        assertEquals(MainDialog.Importing, vm.uiState.value.dialog)
+        vm.cancelImport()
+        advanceUntilIdle()
+        assertEquals(MainDialog.None, vm.uiState.value.dialog)
+        assertNull(vm.uiState.value.importProgress)
+        assertEquals("Import cancelled", vm.uiState.value.message)
+    }
+
+    @Test
+    fun `the player connection is released with the view model`() = runTest(testDispatcher) {
+        val store = ViewModelStore()
+        store.put("main", newViewModel())
+        runCurrent()
+        assertEquals(0, playback.releaseCalls)
+        store.clear()
+        assertEquals(1, playback.releaseCalls)
     }
 
     @Test
@@ -486,6 +565,7 @@ class MainViewModelTest {
         val markedNew = mutableListOf<String>()
         val positions = mutableListOf<Pair<String, Long>>()
         val feedChecks = mutableListOf<String>()
+        val chapterLoads = mutableListOf<String>()
 
         val checkResults = mutableMapOf<String, Availability>()
         val subscribeResults = mutableMapOf<String, Result<Podcast>>()
@@ -511,9 +591,20 @@ class MainViewModelTest {
 
         override suspend fun unsubscribe(feedUrl: String) {
             unsubscribed += feedUrl
+            // Like Room: observers see the deletion before this returns.
+            episodesFlow.value = episodesFlow.value.filter { it.podcastFeedUrl != feedUrl }
+            yield()
         }
 
-        override suspend fun refreshAll(): Int = 0
+        var refreshResult = 0
+        var refreshCalls = 0
+        var checkDelayMs = 0L
+
+        override suspend fun refreshAll(): Int {
+            refreshCalls++
+            delay(1_000)
+            return refreshResult
+        }
 
         override suspend fun markListened(episodeId: String) {
             markedListened += episodeId
@@ -533,11 +624,16 @@ class MainViewModelTest {
         override fun chapters(episodeId: String): Flow<List<Chapter>> =
             chapterFlows.getOrPut(episodeId) { MutableStateFlow(emptyList()) }
 
+        override suspend fun loadChapters(episodeId: String) {
+            chapterLoads += episodeId
+        }
+
         override suspend fun episode(id: String): Episode? =
             episodesFlow.value.find { it.id == id }
 
         override suspend fun checkFeed(url: String): Availability {
             feedChecks += url
+            delay(checkDelayMs)
             return checkResults[url] ?: Availability.Available
         }
     }
@@ -545,9 +641,11 @@ class MainViewModelTest {
     private class FakeSearch : PodcastSearchProvider {
         var result: Result<List<PodcastSearchResult>> = Result.success(emptyList())
         val queries = mutableListOf<String>()
+        var hangOn: String? = null
 
         override suspend fun search(query: String): List<PodcastSearchResult> {
             queries += query
+            if (query == hangOn) awaitCancellation()
             return result.getOrThrow()
         }
     }
@@ -573,8 +671,18 @@ class MainViewModelTest {
         var playPauseCalls = 0
         var stopAndClearCalls = 0
 
-        override fun play(uri: String) {
+        val playedIds = mutableListOf<String>()
+        val startPositions = mutableListOf<Long>()
+        var releaseCalls = 0
+
+        override fun play(episodeId: String, uri: String, startMs: Long) {
+            playedIds += episodeId
             played += uri
+            startPositions += startMs
+        }
+
+        override fun release() {
+            releaseCalls++
         }
 
         override fun playPause() {

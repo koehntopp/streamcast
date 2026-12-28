@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import de.koehntopp.streamcast.R
 import de.koehntopp.streamcast.data.Availability
 import de.koehntopp.streamcast.data.Podcast
@@ -219,10 +220,16 @@ fun ImportSelectDialog(
 }
 
 @Composable
-fun ImportingDialog(message: String) {
+fun ImportingDialog(message: String, onCancel: () -> Unit) {
     AlertDialog(
-        onDismissRequest = {},
-        confirmButton = {},
+        // Back cancels; a stray tap outside does not.
+        onDismissRequest = onCancel,
+        properties = DialogProperties(dismissOnClickOutside = false),
+        confirmButton = {
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
         text = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

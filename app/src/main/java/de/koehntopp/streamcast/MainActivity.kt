@@ -1,9 +1,13 @@
 package de.koehntopp.streamcast
 
 import android.os.Bundle
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,11 +19,11 @@ import de.koehntopp.streamcast.player.PlayerManager
 import de.koehntopp.streamcast.ui.MainScreen
 import de.koehntopp.streamcast.ui.MainViewModel
 import de.koehntopp.streamcast.ui.theme.StreamCastTheme
+import de.koehntopp.streamcast.ui.theme.isDark
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var playerManager: PlayerManager
     private lateinit var viewModel: MainViewModel
 
     /** OPML import: pick a file, read it, hand it to the ViewModel. */
@@ -63,9 +67,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        playerManager = PlayerManager(this, lifecycleScope)
-        playerManager.connect()
-
         val app = application as StreamCastApp
         viewModel = ViewModelProvider(
             this,
@@ -75,7 +76,8 @@ class MainActivity : ComponentActivity() {
                         repository = app.container.libraryRepository,
                         searchProvider = app.container.searchProvider,
                         settings = app.container.settingsRepository,
-                        playback = playerManager,
+                        // Owned by the ViewModel, so it survives rotation with it.
+                        playback = PlayerManager(app).apply { connect() },
                     )
                 }
             },
@@ -83,6 +85,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val dark = state.themeMode.isDark()
+            LaunchedEffect(dark) { styleSystemBars(dark) }
             StreamCastTheme(state.themeMode) {
                 MainScreen(
                     viewModel = viewModel,
@@ -93,9 +97,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onDestroy() {
-        // The playback service keeps playing; only the controller goes away.
-        playerManager.release()
-        super.onDestroy()
+    /** Icon colours follow the app's theme, which can differ from the system's. */
+    private fun styleSystemBars(dark: Boolean) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+            navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+        )
+    }
+
+    private companion object {
+        // Behind the navigation buttons on Android versions without their own scrim.
+        val LIGHT_SCRIM = Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+        val DARK_SCRIM = Color.argb(0x80, 0x1B, 0x1B, 0x1B)
     }
 }

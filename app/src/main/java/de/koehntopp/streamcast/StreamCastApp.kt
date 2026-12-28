@@ -11,6 +11,9 @@ import de.koehntopp.streamcast.search.ItunesSearchProvider
 import de.koehntopp.streamcast.search.PodcastSearchProvider
 import de.koehntopp.streamcast.settings.SettingsRepository
 import de.koehntopp.streamcast.worker.RefreshWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class StreamCastApp : Application() {
 
@@ -26,6 +29,9 @@ class StreamCastApp : Application() {
     /** Hand-rolled DI: one lazy holder per dependency, fakes swap in for tests. */
     class AppContainer(context: Context) {
         private val appContext = context.applicationContext
+
+        /** For work that must finish even if the screen or service goes away. */
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
         val database: AppDatabase by lazy { AppDatabase.instance(appContext) }
         val fetcher: FeedFetcher by lazy { HttpFetcher() }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Podcast feeds and audio live on arbitrary hosts, and many are still served
+     over plain http, so cleartext cannot be limited to a list of domains. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

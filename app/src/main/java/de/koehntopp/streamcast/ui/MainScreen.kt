@@ -10,14 +10,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -133,20 +141,26 @@ fun MainScreen(
                 )
             }
         } else {
-            LazyColumn(
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = viewModel::refresh,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                items(state.rows, key = { it.episode.id }) { row ->
-                    EpisodeRow(
-                        row = row,
-                        isCurrent = state.nowPlaying?.id == row.episode.id,
-                        isPlaying = state.player.isPlaying,
-                        onPlay = { viewModel.playEpisode(row) },
-                        onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
-                    )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                ) {
+                    items(state.rows, key = { it.episode.id }) { row ->
+                        EpisodeRow(
+                            row = row,
+                            isCurrent = state.nowPlaying?.id == row.episode.id,
+                            isPlaying = state.player.isPlaying,
+                            onPlay = { viewModel.playEpisode(row) },
+                            onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
+                        )
+                    }
                 }
             }
         }
@@ -155,7 +169,8 @@ fun MainScreen(
     when (val dialog = state.dialog) {
         is MainDialog.AddPodcast -> AddPodcastDialog(state, viewModel)
         is MainDialog.Importing -> ImportingDialog(
-            state.importProgress ?: stringResource(R.string.importing),
+            message = state.importProgress ?: stringResource(R.string.importing),
+            onCancel = viewModel::cancelImport,
         )
 
         is MainDialog.ImportSelect -> ImportSelectDialog(
@@ -363,13 +378,16 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
     val nextTarget = ChapterNav.nextTarget(chapters, player.positionMs)
     // Now-playing episode plus its show, for the header row (device feedback:
     // the player must show title and cover, not just transport controls).
-    val nowRow = state.player.mediaUri?.let { uri ->
-        state.rows.firstOrNull { it.episode.audioUrl == uri }
-    }
+    val nowRow = state.nowPlayingRow
 
     Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
         Column(
+            // Inside the Surface, so its colour still reaches the screen edge.
             modifier = Modifier
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                )
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {

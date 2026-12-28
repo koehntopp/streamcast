@@ -13,7 +13,8 @@ and must exchange subscription lists with other podcast apps via OPML.
   library. Extract per episode: title, pubDate, enclosure URL and type,
   duration.
 - Chapters: v1 reads chapter metadata from the feed only — Podcasting 2.0
-  `<podcast:chapters>` (JSON file referenced by url, fetched and parsed) and
+  `<podcast:chapters>` (JSON file referenced by url, fetched when the episode
+  is played, not during feed refresh) and
   the older Podcasting `psc:chapters` inline format. ID3 CHAP frames inside the
   audio file are out of scope for v1 (expensive, inconsistent).
 - Chapters missing: the chapter title area degrades to static text — episode

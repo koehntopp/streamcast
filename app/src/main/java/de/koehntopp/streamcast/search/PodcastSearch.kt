@@ -66,7 +66,7 @@ class ItunesSearchProvider(private val fetcher: FeedFetcher) : PodcastSearchProv
                 artworkUrl = obj.string("artworkUrl100")
                     ?.replace("100x100", "600x600"),
             )
-        }
+        }.distinctBy { it.feedUrl }
     }
 
     private fun JsonObject.string(key: String): String? =

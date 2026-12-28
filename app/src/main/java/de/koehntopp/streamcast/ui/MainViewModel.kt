@@ -9,6 +9,7 @@ import de.koehntopp.streamcast.data.Episode
 import de.koehntopp.streamcast.data.EpisodeState
 import de.koehntopp.streamcast.data.LibraryRepository
 import de.koehntopp.streamcast.data.Podcast
+import de.koehntopp.streamcast.data.mapParallel
 import de.koehntopp.streamcast.opml.Opml
 import de.koehntopp.streamcast.opml.OpmlEntry
 import de.koehntopp.streamcast.player.PlaybackUi
@@ -19,6 +20,7 @@ import de.koehntopp.streamcast.search.PodcastSearchProvider
 import de.koehntopp.streamcast.search.PodcastSearchResult
 import de.koehntopp.streamcast.settings.SettingsStore
 import de.koehntopp.streamcast.settings.ThemeMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +54,8 @@ sealed interface MainDialog {
 
 data class MainUiState(
     val rows: List<EpisodeRow> = emptyList(),
+    /** Episode loaded in the player; independent of the filter on [rows]. */
+    val nowPlayingRow: EpisodeRow? = null,
     val podcasts: List<Podcast> = emptyList(),
     val filterFeedUrl: String? = null,
     val dialog: MainDialog = MainDialog.None,
@@ -60,14 +64,13 @@ data class MainUiState(
     val addBusy: Boolean = false,
     val addError: String? = null,
     val importProgress: String? = null,
+    val isRefreshing: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.AUTO,
     val player: PlayerUiState = PlayerUiState(),
     val chapters: List<Chapter> = emptyList(),
     val message: String? = null,
 ) {
-    /** Episode currently loaded in the player, matched by audio URL. */
-    val nowPlaying: Episode?
-        get() = player.mediaUri?.let { uri -> rows.firstOrNull { it.episode.audioUrl == uri }?.episode }
+    val nowPlaying: Episode? get() = nowPlayingRow?.episode
 
     val currentChapterIndex: Int
         get() = ChapterNav.currentIndex(chapters, player.positionMs)
@@ -88,12 +91,13 @@ class MainViewModel(
 
     private var episodesCache: List<Episode> = emptyList()
     private var podcastsCache: List<Podcast> = emptyList()
+    private var podcastsByUrl: Map<String, Podcast> = emptyMap()
 
     private var searchJob: Job? = null
+    private var importJob: Job? = null
+    private var importedCount = 0
     private var chapterJob: Job? = null
     private var chapterEpisodeId: String? = null
-    private var lastSavedPositionMs = -1L
-    private var wasPlaying = false
 
     init {
         viewModelScope.launch {
@@ -122,22 +126,38 @@ class MainViewModel(
 
     private fun recompute() {
         val filter = _uiState.value.filterFeedUrl
-        val podcastsById = podcastsCache.associateBy { it.feedUrl }
+        podcastsByUrl = podcastsCache.associateBy { it.feedUrl }
         val rows = episodesCache
             .filter { filter == null || it.podcastFeedUrl == filter }
-            .map { episode ->
-                EpisodeRow(
-                    episode = episode,
-                    podcast = podcastsById[episode.podcastFeedUrl]
-                        ?: Podcast(episode.podcastFeedUrl, hostOf(episode.podcastFeedUrl), null),
-                )
-            }
+            .map(::rowFor)
         _uiState.update { it.copy(rows = rows, podcasts = podcastsCache) }
+        updateNowPlaying(_uiState.value.player)
     }
+
+    private fun rowFor(episode: Episode) = EpisodeRow(
+        episode = episode,
+        podcast = podcastsByUrl[episode.podcastFeedUrl]
+            ?: Podcast(episode.podcastFeedUrl, hostOf(episode.podcastFeedUrl), null),
+    )
 
     fun setFilter(feedUrl: String?) {
         _uiState.update { it.copy(filterFeedUrl = feedUrl, dialog = MainDialog.None) }
         recompute()
+    }
+
+    /** Pull-to-refresh: fetches every subscribed show, whatever the filter. */
+    fun refresh() {
+        if (_uiState.value.isRefreshing) return
+        _uiState.update { it.copy(isRefreshing = true) }
+        viewModelScope.launch {
+            val total = podcastsCache.size
+            try {
+                val failed = total - repository.refreshAll()
+                if (failed > 0) showMessage("Could not refresh $failed of $total shows")
+            } finally {
+                _uiState.update { it.copy(isRefreshing = false) }
+            }
+        }
     }
 
     fun openEpisodeMenu(episodeId: String) {
@@ -170,10 +190,11 @@ class MainViewModel(
 
     fun confirmUnsubscribe(podcast: Podcast) {
         viewModelScope.launch {
-            repository.unsubscribe(podcast.feedUrl)
+            // Stop first: once the episodes are gone, nowPlaying is too.
             if (_uiState.value.nowPlaying?.podcastFeedUrl == podcast.feedUrl) {
                 playback.stopAndClear()
             }
+            repository.unsubscribe(podcast.feedUrl)
             if (_uiState.value.filterFeedUrl == podcast.feedUrl) {
                 _uiState.update { it.copy(filterFeedUrl = null) }
                 recompute()
@@ -191,7 +212,11 @@ class MainViewModel(
         if (nowPlaying?.id == row.episode.id) {
             playback.playPause()
         } else {
-            playback.play(row.episode.audioUrl)
+            playback.play(
+                episodeId = row.episode.id,
+                uri = row.episode.audioUrl,
+                startMs = row.episode.resumePositionMs,
+            )
         }
     }
 
@@ -219,6 +244,15 @@ class MainViewModel(
     }
 
     private fun onPlayerState(playerState: PlayerUiState) {
+        // Report a failure once, when it appears.
+        val error = playerState.error
+        if (error != null && error != _uiState.value.player.error) showMessage(error)
+
+        updateNowPlaying(playerState)
+    }
+
+    /** Runs when the player or the library changes; either can arrive first. */
+    private fun updateNowPlaying(playerState: PlayerUiState) {
         val nowPlaying = playerState.mediaUri?.let { uri ->
             episodesCache.find { it.audioUrl == uri }
         }
@@ -228,6 +262,7 @@ class MainViewModel(
             chapterJob?.cancel()
             chapterJob = if (nowPlaying != null) {
                 viewModelScope.launch {
+                    launch { repository.loadChapters(nowPlaying.id) }
                     repository.chapters(nowPlaying.id).collect { chapters ->
                         _uiState.update { it.copy(chapters = chapters) }
                     }
@@ -238,31 +273,29 @@ class MainViewModel(
             }
         }
 
-        // Persist position: every 5 s while playing, and immediately on pause.
-        if (nowPlaying != null) {
-            val jumped = playerState.positionMs - lastSavedPositionMs >= 5_000
-            val paused = wasPlaying && !playerState.isPlaying
-            if (jumped || paused) {
-                lastSavedPositionMs = playerState.positionMs
-                viewModelScope.launch { repository.updatePosition(nowPlaying.id, playerState.positionMs) }
-            }
+        _uiState.update {
+            it.copy(player = playerState, nowPlayingRow = nowPlaying?.let(::rowFor))
         }
-        wasPlaying = playerState.isPlaying
-
-        _uiState.update { it.copy(player = playerState) }
     }
 
     // ----------------------------------------------------------- add podcast
 
     fun openAddDialog() {
+        searchJob?.cancel()
         _uiState.update {
-            it.copy(dialog = MainDialog.AddPodcast, addQuery = "", addResults = emptyList(), addError = null)
+            it.copy(
+                dialog = MainDialog.AddPodcast,
+                addQuery = "",
+                addResults = emptyList(),
+                addBusy = false,
+                addError = null,
+            )
         }
     }
 
     fun onQueryChange(text: String) {
-        _uiState.update { it.copy(addQuery = text, addError = null) }
         searchJob?.cancel()
+        _uiState.update { it.copy(addQuery = text, addBusy = false, addError = null) }
         when (val input = AddInputClassifier.classify(text)) {
             is AddInput.FeedUrl -> {
                 // A pasted feed URL skips search and subscribes directly (ADR 0004).
@@ -285,6 +318,8 @@ class MainViewModel(
                                 }
                             }
                             .onFailure { error ->
+                                // Superseded by newer input: not an error.
+                                if (error is CancellationException) throw error
                                 _uiState.update {
                                     it.copy(addBusy = false, addError = error.friendlyMessage())
                                 }
@@ -319,7 +354,9 @@ class MainViewModel(
     // ------------------------------------------------------------------ OPML
 
     fun importOpml(xml: String) {
-        viewModelScope.launch {
+        importJob?.cancel()
+        importedCount = 0
+        importJob = viewModelScope.launch {
             val entries = try {
                 Opml.parse(xml)
             } catch (_: Exception) {
@@ -333,10 +370,12 @@ class MainViewModel(
             _uiState.update {
                 it.copy(dialog = MainDialog.Importing, importProgress = "Checking 0/${entries.size} feeds…")
             }
-            val candidates = entries.mapIndexed { index, entry ->
+            var checked = 0
+            val candidates = entries.mapParallel { entry ->
                 val availability = repository.checkFeed(entry.feedUrl)
+                checked++
                 _uiState.update {
-                    it.copy(importProgress = "Checking ${index + 1}/${entries.size} feeds…")
+                    it.copy(importProgress = "Checking $checked/${entries.size} feeds…")
                 }
                 ImportCandidate(entry.title, entry.feedUrl, availability)
             }
@@ -347,15 +386,22 @@ class MainViewModel(
     }
 
     fun confirmImport(selectedUrls: List<String>) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(dialog = MainDialog.Importing, importProgress = "Subscribing…") }
-            var ok = 0
-            var failed = 0
-            for (url in selectedUrls) {
-                repository.subscribe(url)
-                    .onSuccess { ok++ }
-                    .onFailure { failed++ }
+        importedCount = 0
+        importJob = viewModelScope.launch {
+            val total = selectedUrls.size
+            _uiState.update {
+                it.copy(dialog = MainDialog.Importing, importProgress = "Subscribing 0/$total…")
             }
+            var failed = 0
+            selectedUrls.mapParallel { url ->
+                repository.subscribe(url)
+                    .onSuccess { importedCount++ }
+                    .onFailure { failed++ }
+                _uiState.update {
+                    it.copy(importProgress = "Subscribing ${importedCount + failed}/$total…")
+                }
+            }
+            val ok = importedCount
             val message = buildString {
                 append("Imported $ok subscription")
                 if (ok != 1) append("s")
@@ -364,6 +410,16 @@ class MainViewModel(
             _uiState.update {
                 it.copy(dialog = MainDialog.None, importProgress = null, message = message)
             }
+        }
+    }
+
+    /** Stops the check or the subscribing; shows already added are kept. */
+    fun cancelImport() {
+        importJob?.cancel()
+        val message =
+            if (importedCount > 0) "Import stopped after $importedCount added" else "Import cancelled"
+        _uiState.update {
+            it.copy(dialog = MainDialog.None, importProgress = null, message = message)
         }
     }
 
@@ -395,6 +451,10 @@ class MainViewModel(
 
     fun consumeMessage() {
         _uiState.update { it.copy(message = null) }
+    }
+
+    override fun onCleared() {
+        playback.release()
     }
 
     private fun hostOf(url: String): String =

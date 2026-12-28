@@ -34,7 +34,8 @@ object Opml {
             }
             event = parser.next()
         }
-        return entries
+        // The same feed is often filed under several categories.
+        return entries.distinctBy { it.feedUrl }
     }
 
     fun build(entries: List<OpmlEntry>): String = buildString {

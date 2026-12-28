@@ -3,12 +3,14 @@ package de.koehntopp.streamcast.data
 import de.koehntopp.streamcast.chapter.Podcast20ChapterParser
 import de.koehntopp.streamcast.feed.FeedException
 import de.koehntopp.streamcast.feed.FeedFetcher
+import de.koehntopp.streamcast.feed.ParsedChapter
 import de.koehntopp.streamcast.feed.ParsedFeed
 import de.koehntopp.streamcast.feed.RssParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.net.URL
 
@@ -24,7 +26,7 @@ interface LibraryRepository {
     val podcasts: Flow<List<Podcast>>
     suspend fun allPodcasts(): List<Podcast>
     suspend fun isSubscribed(feedUrl: String): Boolean
-    /** Fetches the feed, parses it, and stores show + episodes + chapters. */
+    /** Fetches the feed, parses it, and stores show, episodes and inline chapters. */
     suspend fun subscribe(feedUrl: String): Result<Podcast>
     suspend fun unsubscribe(feedUrl: String)
     /** Refreshes every subscribed show; returns how many succeeded. */
@@ -34,6 +36,8 @@ interface LibraryRepository {
     suspend fun updatePosition(episodeId: String, positionMs: Long)
     suspend fun episodeCountFor(feedUrl: String): Int
     fun chapters(episodeId: String): Flow<List<Chapter>>
+    /** Fetches the episode's chapter file, if any; failures keep the stored chapters. */
+    suspend fun loadChapters(episodeId: String)
     suspend fun episode(id: String): Episode?
     suspend fun checkFeed(url: String): Availability
 }
@@ -61,7 +65,9 @@ class LibraryRepositoryImpl(
         return try {
             val xml = withTimeout(FEED_TIMEOUT_MS) { fetcher.fetch(normalized) }
             val feed = try {
-                RssParser.parse(xml)
+                parse(xml)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 throw FeedException.NotAFeed(e.message ?: "parse error")
             }
@@ -93,28 +99,29 @@ class LibraryRepositoryImpl(
         dao.deletePodcast(feedUrl)
     }
 
-    override suspend fun refreshAll(): Int {
-        var ok = 0
-        for (podcast in dao.allPodcasts()) {
-            try {
-                val xml = withTimeout(FEED_TIMEOUT_MS) { fetcher.fetch(podcast.feedUrl) }
-                val feed = RssParser.parse(xml)
-                storeFeed(
-                    podcast.copy(
-                        title = feed.show.title.ifBlank { podcast.title },
-                        artworkUrl = feed.show.artworkUrl ?: podcast.artworkUrl,
-                    ),
-                    feed,
-                )
-                ok++
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // keep refreshing the rest
-            }
+    override suspend fun refreshAll(): Int =
+        dao.allPodcasts().mapParallel { podcast -> refresh(podcast) }.count { it }
+
+    private suspend fun refresh(podcast: Podcast): Boolean =
+        try {
+            val feed = parse(withTimeout(FEED_TIMEOUT_MS) { fetcher.fetch(podcast.feedUrl) })
+            val updated = podcast.copy(
+                title = feed.show.title.ifBlank { podcast.title },
+                artworkUrl = feed.show.artworkUrl ?: podcast.artworkUrl,
+            )
+            storeFeed(updated, feed, onlyIfSubscribed = true)
+            true
+        } catch (_: TimeoutCancellationException) {
+            false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false // the other shows still refresh
         }
-        return ok
-    }
+
+    /** Large feeds take a while to parse; keep that off the caller's (main) thread. */
+    private suspend fun parse(xml: String): ParsedFeed =
+        withContext(dispatcher) { RssParser.parse(xml) }
 
     override suspend fun markListened(episodeId: String) {
         val episode = dao.episode(episodeId) ?: return
@@ -150,7 +157,7 @@ class LibraryRepositoryImpl(
         if (isSubscribed(url)) return Availability.AlreadySubscribed
         return try {
             val xml = withTimeout(FEED_TIMEOUT_MS) { fetcher.fetch(url) }
-            val feed = RssParser.parse(xml)
+            val feed = parse(xml)
             if (feed.episodes.isEmpty()) {
                 Availability.Unavailable("not a podcast feed")
             } else {
@@ -167,13 +174,18 @@ class LibraryRepositoryImpl(
         }
     }
 
-    private suspend fun storeFeed(podcast: Podcast, feed: ParsedFeed) {
-        dao.upsertPodcast(podcast)
-        val existingById = dao.episodesFor(podcast.feedUrl).associateBy { it.id }
+    /**
+     * Chapter files are only noted here and fetched by [loadChapters]: a long
+     * back catalogue would otherwise mean hundreds of requests per refresh.
+     */
+    private suspend fun storeFeed(
+        podcast: Podcast,
+        feed: ParsedFeed,
+        onlyIfSubscribed: Boolean = false,
+    ) {
         val episodes = feed.episodes.map { parsed ->
-            val old = existingById[parsed.id]
             Episode(
-                id = parsed.id,
+                id = Episode.idFor(podcast.feedUrl, parsed.id),
                 podcastFeedUrl = podcast.feedUrl,
                 title = parsed.title,
                 publishedAt = parsed.publishedAt,
@@ -181,38 +193,35 @@ class LibraryRepositoryImpl(
                 artworkUrl = parsed.artworkUrl ?: podcast.artworkUrl,
                 description = parsed.description,
                 durationMs = parsed.durationMs,
-                positionMs = old?.positionMs ?: 0,
-                state = old?.state ?: EpisodeState.NEW,
+                // Inline chapters win over a chapter file.
+                chaptersUrl = parsed.chaptersUrl.takeIf { parsed.inlineChapters.isEmpty() },
             )
         }
-        dao.upsertEpisodes(episodes)
-        for (parsed in feed.episodes) {
-            dao.deleteChapters(parsed.id)
-            val inline = parsed.inlineChapters.mapIndexed { index, chapter ->
-                Chapter(parsed.id, index, chapter.startMs, chapter.title)
-            }
-            if (inline.isNotEmpty()) {
-                dao.upsertChapters(inline)
-                continue
-            }
-            val chaptersUrl = parsed.chaptersUrl ?: continue
-            try {
-                val json = withTimeout(FEED_TIMEOUT_MS) { fetcher.fetch(chaptersUrl) }
-                val chapters = Podcast20ChapterParser.parse(json)
-                if (chapters.isNotEmpty()) {
-                    dao.upsertChapters(
-                        chapters.mapIndexed { index, chapter ->
-                            Chapter(parsed.id, index, chapter.startMs, chapter.title)
-                        },
-                    )
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // chapter file missing or malformed: episode simply has no chapters
-            }
+        val inlineChapters = feed.episodes.flatMap { parsed ->
+            toChapters(Episode.idFor(podcast.feedUrl, parsed.id), parsed.inlineChapters)
+        }
+        dao.storeFeed(podcast, episodes, inlineChapters, onlyIfSubscribed)
+    }
+
+    override suspend fun loadChapters(episodeId: String) {
+        val url = dao.episode(episodeId)?.chaptersUrl ?: return
+        try {
+            val json = withTimeout(FEED_TIMEOUT_MS) { fetcher.fetch(url) }
+            val chapters = Podcast20ChapterParser.parse(json)
+            if (chapters.isNotEmpty()) dao.replaceChapters(episodeId, toChapters(episodeId, chapters))
+        } catch (_: TimeoutCancellationException) {
+            // keep whatever was stored before
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // file missing or offline: keep whatever was stored before
         }
     }
+
+    private fun toChapters(episodeId: String, parsed: List<ParsedChapter>): List<Chapter> =
+        parsed.mapIndexed { index, chapter ->
+            Chapter(episodeId, index, chapter.startMs, chapter.title)
+        }
 
     private fun hostOf(url: String): String =
         runCatching { URL(url).host }.getOrNull() ?: url

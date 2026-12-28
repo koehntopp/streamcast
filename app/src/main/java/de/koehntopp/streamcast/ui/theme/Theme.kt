@@ -28,19 +28,21 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = Color(0xFFFFDDBB),
 )
 
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.AUTO -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
 /** dark / light / auto, persisted by the caller (ADR 0003). */
 @Composable
 fun StreamCastTheme(
     themeMode: ThemeMode,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (themeMode) {
-        ThemeMode.AUTO -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
     MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = if (themeMode.isDark()) DarkColors else LightColors,
         content = content,
     )
 }

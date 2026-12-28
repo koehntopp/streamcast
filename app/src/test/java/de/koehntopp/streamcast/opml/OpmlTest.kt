@@ -80,4 +80,18 @@ class OpmlTest {
     fun `escape covers xml special characters`() {
         assertEquals("A &amp; B &lt;C&gt; &quot;D&quot;", Opml.escape("A & B <C> \"D\""))
     }
+
+    @Test
+    fun `a feed listed twice is imported once`() {
+        val entries = Opml.build(
+            listOf(
+                OpmlEntry("Show", "https://a.example/feed"),
+                OpmlEntry("Show again", "https://a.example/feed"),
+                OpmlEntry("Other", "https://b.example/feed"),
+            ),
+        ).let { xml ->
+            Opml.parse(xml, org.kxml2.io.KXmlParser().apply { setInput(java.io.StringReader(xml)) })
+        }
+        assertEquals(listOf("Show", "Other"), entries.map { it.title })
+    }
 }

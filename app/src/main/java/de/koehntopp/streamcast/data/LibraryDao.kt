@@ -2,6 +2,7 @@ package de.koehntopp.streamcast.data
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -60,4 +61,37 @@ interface LibraryDao {
 
     @Upsert
     suspend fun upsertChapters(chapters: List<Chapter>)
+
+    @Transaction
+    suspend fun replaceChapters(episodeId: String, chapters: List<Chapter>) {
+        deleteChapters(episodeId)
+        upsertChapters(chapters)
+    }
+
+    /**
+     * Stores a fetched feed. Progress is read in the same transaction, so a
+     * position saved while the feed was loading is not overwritten.
+     */
+    @Transaction
+    suspend fun storeFeed(
+        podcast: Podcast,
+        episodes: List<Episode>,
+        inlineChapters: List<Chapter>,
+        onlyIfSubscribed: Boolean,
+    ) {
+        // Unsubscribed while a refresh was loading: do not bring the show back.
+        if (onlyIfSubscribed && allPodcasts().none { it.feedUrl == podcast.feedUrl }) return
+        upsertPodcast(podcast)
+        val known = episodesFor(podcast.feedUrl).associateBy { it.id }
+        upsertEpisodes(
+            episodes.map { episode ->
+                known[episode.id]
+                    ?.let { episode.copy(positionMs = it.positionMs, state = it.state) }
+                    ?: episode
+            },
+        )
+        // Chapters from a separate file are kept; loadChapters updates them.
+        episodes.filter { it.chaptersUrl == null }.forEach { deleteChapters(it.id) }
+        upsertChapters(inlineChapters)
+    }
 }
