@@ -58,6 +58,8 @@ data class MainUiState(
     val rows: List<EpisodeRow> = emptyList(),
     /** Episode loaded in the player; independent of the filter on [rows]. */
     val nowPlayingRow: EpisodeRow? = null,
+    /** Episodes the "More…" button would add; 0 hides the button. */
+    val moreCount: Int = 0,
     val podcasts: List<Podcast> = emptyList(),
     val filterFeedUrl: String? = null,
     val dialog: MainDialog = MainDialog.None,
@@ -86,6 +88,7 @@ class MainViewModel(
     private val searchProvider: PodcastSearchProvider,
     private val settings: SettingsStore,
     private val playback: PlaybackUi,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
@@ -94,6 +97,11 @@ class MainViewModel(
     private var episodesCache: List<Episode> = emptyList()
     private var podcastsCache: List<Podcast> = emptyList()
     private var podcastsByUrl: Map<String, Podcast> = emptyMap()
+
+    /** How far back the unfiltered list goes; starts over when an episode is started. */
+    private var weeksShown = EpisodeWindow.STEP_WEEKS
+    private var nextWeeks: Int? = null
+    private var lastStartedId: String? = null
 
     private var searchJob: Job? = null
     private var importJob: Job? = null
@@ -129,12 +137,18 @@ class MainViewModel(
     private fun recompute() {
         val filter = _uiState.value.filterFeedUrl
         podcastsByUrl = podcastsCache.associateBy { it.feedUrl }
-        val rows = episodesCache
-            .filter { filter == null || it.podcastFeedUrl == filter }
+        // A single show is listed completely, so its archive stays easy to browse.
+        val window = if (filter == null) {
+            EpisodeWindow.of(episodesCache, weeksShown, now(), lastStartedId ?: chapterEpisodeId)
+        } else {
+            EpisodeWindow(episodesCache.filter { it.podcastFeedUrl == filter }, null, 0)
+        }
+        nextWeeks = window.nextWeeks
+        val rows = window.visible
             // Finished episodes go last; the sort is stable, so both parts stay newest first.
             .sortedBy { it.state == EpisodeState.LISTENED }
             .map(::rowFor)
-        _uiState.update { it.copy(rows = rows, podcasts = podcastsCache) }
+        _uiState.update { it.copy(rows = rows, moreCount = window.nextCount, podcasts = podcastsCache) }
         updateNowPlaying(_uiState.value.player)
     }
 
@@ -143,6 +157,12 @@ class MainViewModel(
         podcast = podcastsByUrl[episode.podcastFeedUrl]
             ?: Podcast(episode.podcastFeedUrl, hostOf(episode.podcastFeedUrl), null),
     )
+
+    /** The "More…" button: goes back another four weeks. */
+    fun showMore() {
+        weeksShown = nextWeeks ?: return
+        recompute()
+    }
 
     fun setFilter(feedUrl: String?) {
         _uiState.update { it.copy(filterFeedUrl = feedUrl, dialog = MainDialog.None) }
@@ -228,6 +248,10 @@ class MainViewModel(
                 uri = row.episode.audioUrl,
                 startMs = row.episode.resumePositionMs,
             )
+            // Found something: done browsing the older episodes.
+            lastStartedId = row.episode.id
+            weeksShown = EpisodeWindow.STEP_WEEKS
+            recompute()
         }
     }
 

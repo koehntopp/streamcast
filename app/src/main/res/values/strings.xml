@@ -43,6 +43,7 @@
     <string name="unsubscribe_confirm_body">This removes the show and its %1$d episode(s), including listening positions. This cannot be undone.</string>
 
     <!-- Episode menu -->
+    <string name="more_episodes">More… (%1$d older)</string>
     <string name="show_info">Show episode info</string>
     <string name="no_description">This episode has no description.</string>
     <string name="mark_listened">Mark listened</string>

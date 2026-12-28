@@ -63,7 +63,10 @@ class MainViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun newViewModel() = MainViewModel(repo, search, settings, playback)
+    private fun newViewModel() = MainViewModel(repo, search, settings, playback, now = { now })
+
+    /** Episodes are published at 0, so by default everything is recent. */
+    private var now = 0L
 
     // ------------------------------------------------------------- fixtures
 
@@ -350,6 +353,55 @@ class MainViewModelTest {
         assertEquals(showA, dialog.row.podcast)
         assertTrue(playback.played.isEmpty())
     }
+
+    @Test
+    fun `older episodes wait behind the more button, except in a filtered list`() =
+        runTest(testDispatcher) {
+            val week = 7 * 24 * 60 * 60 * 1000L
+            now = 20 * week
+            repo.episodesFlow.value = listOf(19, 14, 3).mapIndexed { index, publishedWeek ->
+                episode("$index").copy(publishedAt = publishedWeek * week)
+            }
+            val vm = newViewModel()
+            runCurrent()
+            fun ids() = vm.uiState.value.rows.map { it.episode.id }
+            assertEquals(listOf("0"), ids())
+            assertEquals(1, vm.uiState.value.moreCount)
+
+            vm.setFilter(showA.feedUrl)
+            assertEquals(listOf("0", "1", "2"), ids())
+            assertEquals(0, vm.uiState.value.moreCount)
+
+            vm.setFilter(null)
+            vm.showMore()
+            assertEquals(listOf("0", "1"), ids())
+            vm.showMore()
+            assertEquals(listOf("0", "1", "2"), ids())
+            assertEquals(0, vm.uiState.value.moreCount)
+        }
+
+    @Test
+    fun `starting an older episode goes back to four weeks but keeps it listed`() =
+        runTest(testDispatcher) {
+            val week = 7 * 24 * 60 * 60 * 1000L
+            now = 20 * week
+            repo.episodesFlow.value = listOf(19, 14, 13).mapIndexed { index, publishedWeek ->
+                episode("$index").copy(publishedAt = publishedWeek * week)
+            }
+            val vm = newViewModel()
+            runCurrent()
+            fun ids() = vm.uiState.value.rows.map { it.episode.id }
+            vm.showMore()
+            assertEquals(listOf("0", "1", "2"), ids())
+
+            vm.openEpisodeInfo("2")
+            runCurrent()
+            assertEquals(listOf("0", "1", "2"), ids())
+
+            vm.playEpisode(vm.uiState.value.rows.last())
+            assertEquals(listOf("0", "2"), ids())
+            assertEquals(1, vm.uiState.value.moreCount)
+        }
 
     @Test
     fun `pull to refresh runs once at a time and reports failures`() = runTest(testDispatcher) {

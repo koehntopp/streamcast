@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,6 +51,7 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,6 +67,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,7 +152,23 @@ fun MainScreen(
             }
         } else {
             val listState = rememberLazyListState()
-            KeepScrollPosition(listState, state.rows)
+            val (finished, open) = remember(state.rows) {
+                state.rows.partition { it.episode.state == EpisodeState.LISTENED }
+            }
+            val moreTapped = remember { mutableStateOf(false) }
+            KeepScrollPosition(listState, open, finished, state.moreCount > 0, moreTapped)
+            val episodeItems: LazyListScope.(List<EpisodeRow>) -> Unit = { rows ->
+                items(rows, key = { it.episode.id }) { row ->
+                    EpisodeRow(
+                        row = row,
+                        isCurrent = state.nowPlaying?.id == row.episode.id,
+                        isPlaying = state.player.isPlaying,
+                        onPlay = { viewModel.playEpisode(row) },
+                        onOpenInfo = { viewModel.openEpisodeInfo(row.episode.id) },
+                        onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
+                    )
+                }
+            }
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
@@ -162,16 +181,25 @@ fun MainScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
-                    items(state.rows, key = { it.episode.id }) { row ->
-                        EpisodeRow(
-                            row = row,
-                            isCurrent = state.nowPlaying?.id == row.episode.id,
-                            isPlaying = state.player.isPlaying,
-                            onPlay = { viewModel.playEpisode(row) },
-                            onOpenInfo = { viewModel.openEpisodeInfo(row.episode.id) },
-                            onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
-                        )
+                    episodeItems(open)
+                    // Before the finished ones, where the older episodes will appear.
+                    if (state.moreCount > 0) {
+                        item(key = MORE_KEY) {
+                            FilledTonalButton(
+                                onClick = {
+                                    moreTapped.value = true
+                                    viewModel.showMore()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .height(56.dp),
+                            ) {
+                                Text(stringResource(R.string.more_episodes, state.moreCount))
+                            }
+                        }
                     }
+                    episodeItems(finished)
                 }
             }
         }
@@ -272,21 +300,50 @@ private fun LibraryTopBar(
 
 /**
  * A LazyColumn follows its first visible item when that item moves. Stay put
- * instead when the item was finished and went to the end of the list, and at
- * the very top, where new episodes should come into view.
+ * instead when the item was finished and went to the end of the list, after
+ * "More…" (the item may be an old episode that is always listed, and end up
+ * below everything added), and at the very top, where new episodes should come
+ * into view. When the item is gone because the list went back to 4 weeks, the
+ * first visible one that remains, such as the episode just started, keeps its
+ * place on the screen.
  */
 @Composable
-private fun KeepScrollPosition(listState: LazyListState, rows: List<EpisodeRow>) {
+private fun KeepScrollPosition(
+    listState: LazyListState,
+    open: List<EpisodeRow>,
+    finished: List<EpisodeRow>,
+    hasMore: Boolean,
+    moreTapped: MutableState<Boolean>,
+) {
+    // Same order as the items in the list.
+    val keys = remember(open, finished, hasMore) {
+        open.map { it.episode.id } +
+            listOfNotNull(MORE_KEY.takeIf { hasMore }) +
+            finished.map { it.episode.id }
+    }
     SideEffect {
         val index = listState.firstVisibleItemIndex
         val offset = listState.firstVisibleItemScrollOffset
         val firstKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (firstKey == null || rows.getOrNull(index)?.episode?.id == firstKey) return@SideEffect
-        val finished =
-            rows.find { it.episode.id == firstKey }?.episode?.state == EpisodeState.LISTENED
-        if (finished || (index == 0 && offset == 0)) listState.requestScrollToItem(index, offset)
+        if (firstKey == null || keys.getOrNull(index) == firstKey) return@SideEffect
+        val stay = moreTapped.value ||
+            firstKey == MORE_KEY ||
+            finished.any { it.episode.id == firstKey } ||
+            (index == 0 && offset == 0)
+        if (stay) {
+            listState.requestScrollToItem(index, offset)
+        } else if (firstKey !in keys) {
+            val remaining = keys.toSet()
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key in remaining }?.let {
+                listState.requestScrollToItem(keys.indexOf(it.key), -it.offset)
+            }
+        }
     }
+    // Runs after the SideEffect above: the tap applies to one change only.
+    LaunchedEffect(keys) { moreTapped.value = false }
 }
+
+private const val MORE_KEY = "more"
 
 @Composable
 private fun EpisodeRow(
