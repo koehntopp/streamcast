@@ -17,11 +17,10 @@ and must exchange subscription lists with other podcast apps via OPML.
   is played, not during feed refresh) and
   the older Podcasting `psc:chapters` inline format. ID3 CHAP frames inside the
   audio file are out of scope for v1 (expensive, inconsistent).
-- Chapters missing: the chapter title area degrades to static text — episode
-  title, no chevron, no dropdown — and the chapter back/forward buttons are
-  disabled while the 30s skip buttons stay active. Decided 2026-12-28: static
-  text instead of mapping chapter buttons onto skip, because the skip buttons
-  already exist and doubled controls would be ambiguous. The UI must never
+- Chapters missing: the chapter line is left out (ADR 0001) and the chapter
+  back/forward buttons are disabled while the 30s skip buttons stay active.
+  Decided 2026-12-28: disable them instead of mapping chapter buttons onto
+  skip, because the skip buttons already exist and doubled controls would be ambiguous. The UI must never
   dead-end on feeds without chapters, because many feeds lack them.
 - OPML: import and export through the Storage Access Framework
   (ACTION_OPEN_DOCUMENT / ACTION_CREATE_DOCUMENT). No storage permissions.

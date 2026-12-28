@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -70,9 +70,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -279,6 +282,8 @@ private fun EpisodeRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (isCurrent) playingBackground() else Color.Transparent)
+            .semantics { selected = isCurrent }
             .combinedClickable(onClick = onPlay, onLongClick = onLongPress),
     ) {
         Row(
@@ -376,9 +381,6 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
     val chapters = state.chapters
     val backTarget = ChapterNav.backTarget(chapters, player.positionMs)
     val nextTarget = ChapterNav.nextTarget(chapters, player.positionMs)
-    // Now-playing episode plus its show, for the header row (device feedback:
-    // the player must show title and cover, not just transport controls).
-    val nowRow = state.nowPlayingRow
 
     Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
         Column(
@@ -391,56 +393,15 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Cover(
-                    url = nowRow?.episode?.artworkUrl ?: nowRow?.podcast?.artworkUrl,
-                    modifier = Modifier.size(40.dp),
+            // Only chapters here: the list already marks the playing episode.
+            if (chapters.isNotEmpty()) {
+                ChapterPicker(
+                    chapters = chapters,
+                    currentIndex = state.currentChapterIndex,
+                    onSelect = viewModel::selectChapter,
                 )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = nowRow?.episode?.title
-                            ?: stringResource(R.string.nothing_playing),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (nowRow == null) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (nowRow != null) {
-                        Text(
-                            text = nowRow.podcast.title,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                // Chapter title: dropdown when the feed has chapters, static
-                // text when it does not (ADR 0001).
-                if (chapters.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_chapters),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    ChapterPicker(
-                        chapters = chapters,
-                        currentIndex = state.currentChapterIndex,
-                        onSelect = viewModel::selectChapter,
-                    )
-                }
+                Spacer(Modifier.height(2.dp))
             }
-
-            Spacer(Modifier.height(2.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -508,7 +469,7 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
     }
 }
 
-/** Compact chapter picker: a small pill trigger instead of a full text field. */
+/** Current chapter across the full width; opens the chapter list. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChapterPicker(
@@ -522,33 +483,35 @@ private fun ChapterPicker(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp),
         ) {
             Text(
                 text = chapters.getOrNull(currentIndex)?.title?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.chapters),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 120.dp),
+                modifier = Modifier.weight(1f),
             )
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = stringResource(R.string.chapters),
-                modifier = Modifier.size(20.dp),
             )
         }
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             chapters.forEachIndexed { index, chapter ->
+                val isCurrent = index == currentIndex
                 DropdownMenuItem(
                     text = {
                         Text(
                             chapter.title.ifBlank {
                                 String.format(Locale.US, "Chapter %d", index + 1)
                             },
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -556,16 +519,24 @@ private fun ChapterPicker(
                         expanded = false
                         onSelect(index)
                     },
-                    leadingIcon = if (index == currentIndex) {
-                        { Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(18.dp)) }
-                    } else {
-                        null
+                    trailingIcon = {
+                        Text(
+                            TimeUtil.formatMs(chapter.startMs),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     },
+                    modifier = Modifier
+                        .background(if (isCurrent) playingBackground() else Color.Transparent)
+                        .semantics { selected = isCurrent },
                 )
             }
         }
     }
 }
+
+/** Marks what is playing, in the episode list and in the chapter list. */
+@Composable
+private fun playingBackground(): Color = MaterialTheme.colorScheme.primaryContainer
 
 /**
  * Draggable seek position; while dragging, a time bubble follows the thumb

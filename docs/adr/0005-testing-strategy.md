@@ -31,8 +31,8 @@ car-friendly geometry (row play button same size as the cover).
   - Row geometry: play button bounds equal the cover bounds (64dp), targets >= 48dp.
   - Bottom bar shows all five controls and the chapter dropdown; dropdown opens
     a chapter list with titles and timestamps.
-  - Episode without chapters: the chapter title renders as static text (no
-    chevron), chapter back/forward are disabled, skip buttons stay enabled.
+  - Episode without chapters: there is no chapter line, chapter back/forward
+    are disabled, skip buttons stay enabled.
   - Tapping a row play button loads that episode into the bottom player
     (fake media source); the active row shows the pause icon.
   - Top bar: + opens the add dialog with a search field, menu shows

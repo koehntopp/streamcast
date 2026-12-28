@@ -32,10 +32,13 @@ vertical stack:
    the seek bar — the user can drag along it to scrub the playback position,
    with a time bubble showing the target position while dragging and a
    comfortable-enlarged touch area (the visual line stays thin but the gesture
-   target is at least 48dp tall), then mini cover,
-   chapter title with dropdown (opens the chapter list), and the control row:
+   target is at least 48dp tall), a full-width chapter title with dropdown
+   (opens the chapter list with timestamps), and the control row:
    chapter back, skip back 30s, play/pause (68dp), skip forward 30s, chapter
    forward. Elapsed and remaining time below.
+   The player shows no cover, episode title or show name (device feedback,
+   2026-12-28); instead, the playing episode has a coloured background in the
+   list. Without chapters the chapter line is left out.
 
 All touch targets are at least 48dp; the row play button is 64dp and matches
 the cover size for muscle memory in the car.
