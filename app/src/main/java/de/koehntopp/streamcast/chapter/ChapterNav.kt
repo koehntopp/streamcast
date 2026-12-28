@@ -24,6 +24,14 @@ object ChapterNav {
         return index
     }
 
+    /** How far [positionMs] is into the chapter at [index], 0..1; 0 when its end is unknown. */
+    fun progress(chapters: List<Chapter>, index: Int, positionMs: Long, durationMs: Long): Float {
+        val start = chapters.getOrNull(index)?.startMs ?: return 0f
+        val end = chapters.getOrNull(index + 1)?.startMs ?: durationMs
+        if (end <= start) return 0f
+        return ((positionMs - start).toFloat() / (end - start)).coerceIn(0f, 1f)
+    }
+
     /** Where "chapter back" goes: restart current, or previous chapter. */
     fun backTarget(chapters: List<Chapter>, positionMs: Long): Int? {
         if (chapters.isEmpty()) return null

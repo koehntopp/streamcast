@@ -46,13 +46,19 @@ vertical stack:
    the seek bar — the user can drag along it to scrub the playback position,
    with a time bubble showing the target position while dragging and a
    comfortable-enlarged touch area (the visual line stays thin but the gesture
-   target is at least 48dp tall), a full-width chapter title with dropdown
-   (opens the chapter list with timestamps), and the control row:
+   target is at least 48dp tall), the current chapter title with "5 of
+   12", and the control row:
    chapter back, skip back 30s, play/pause (68dp), skip forward 30s, chapter
    forward. Elapsed and remaining time below.
    The player shows no cover, episode title or show name (device feedback,
    2026-12-28); instead, the playing episode has a coloured background in the
    list. Without chapters the chapter line is left out.
+   A tap or a swipe up on the chapter line opens a bottom sheet with all
+   chapters: start time and title in 64dp rows, opened at the current chapter,
+   which has the same background as the playing episode and a progress bar. It
+   covers two thirds of the screen and can be dragged larger; a tap on a
+   chapter jumps there and closes it. Dragging the list never moves the sheet
+   down, only the part above the list does (device feedback, 2026-12-28).
 
 All touch targets are at least 48dp. Starting an episode takes two taps, both
 on large targets: the row, then the button in the dialog.
@@ -63,8 +69,8 @@ on large targets: the row, then the button in the dialog.
   can hold hundreds of episodes.
 - Adding settings or subscription management later forces a navigation decision
   (bottom sheet or second screen). Not solved here.
-- The chapter title dropdown doubles as the chapter list entry point; if a feed
-  has no chapters the dropdown and chapter buttons degrade (see ADR 0003).
+- The chapter line is the entry point to the chapter list; if a feed has no
+  chapters the line and chapter buttons degrade (see ADR 0003).
 - The seek bar is the bottom player's progress line only; the
   progress bars on the covers stay display-only so a stray touch in a scrolling
   list cannot seek.

@@ -46,6 +46,15 @@ class ChapterNavTest {
     }
 
     @Test
+    fun `progress runs to the next chapter or the end of the episode`() {
+        assertEquals(0.5f, ChapterNav.progress(chapters, 1, 90_000, 200_000), 0f)
+        assertEquals(0.25f, ChapterNav.progress(chapters, 2, 140_000, 200_000), 0f)
+        assertEquals(0f, ChapterNav.progress(chapters, 1, 59_800, 200_000), 0f) // slack
+        assertEquals(0f, ChapterNav.progress(chapters, 2, 140_000, 0), 0f) // length unknown
+        assertEquals(0f, ChapterNav.progress(chapters, -1, 5_000, 200_000), 0f)
+    }
+
+    @Test
     fun `targets are null without chapters`() {
         assertNull(ChapterNav.backTarget(emptyList(), 5_000))
         assertNull(ChapterNav.nextTarget(emptyList(), 5_000))

@@ -1,7 +1,6 @@
 package de.koehntopp.streamcast.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -33,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
@@ -49,9 +46,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -92,11 +86,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import de.koehntopp.streamcast.R
 import de.koehntopp.streamcast.chapter.ChapterNav
-import de.koehntopp.streamcast.data.Chapter
 import de.koehntopp.streamcast.data.EpisodeState
 import de.koehntopp.streamcast.ui.theme.AmberDark
-import de.koehntopp.streamcast.player.PlayerUiState
-import java.util.Locale
 
 /**
  * The one and only screen (ADR 0001): episode list, persistent player bar,
@@ -510,9 +501,11 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
         ) {
             // Only chapters here: the list already marks the playing episode.
             if (chapters.isNotEmpty()) {
-                ChapterPicker(
+                ChapterLine(
                     chapters = chapters,
                     currentIndex = state.currentChapterIndex,
+                    positionMs = player.positionMs,
+                    durationMs = player.durationMs,
                     onSelect = viewModel::selectChapter,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -584,74 +577,9 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
     }
 }
 
-/** Current chapter across the full width; opens the chapter list. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ChapterPicker(
-    chapters: List<Chapter>,
-    currentIndex: Int,
-    onSelect: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp),
-        ) {
-            Text(
-                text = chapters.getOrNull(currentIndex)?.title?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.chapters),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.Filled.ArrowDropDown,
-                contentDescription = stringResource(R.string.chapters),
-            )
-        }
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            chapters.forEachIndexed { index, chapter ->
-                val isCurrent = index == currentIndex
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            chapter.title.ifBlank {
-                                String.format(Locale.US, "Chapter %d", index + 1)
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(index)
-                    },
-                    trailingIcon = {
-                        Text(
-                            TimeUtil.formatMs(chapter.startMs),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    },
-                    modifier = Modifier
-                        .background(if (isCurrent) playingBackground() else Color.Transparent)
-                        .semantics { selected = isCurrent },
-                )
-            }
-        }
-    }
-}
-
 /** Marks what is playing, in the episode list and in the chapter list. */
 @Composable
-private fun playingBackground(): Color = MaterialTheme.colorScheme.primaryContainer
+internal fun playingBackground(): Color = MaterialTheme.colorScheme.primaryContainer
 
 /**
  * Draggable seek position; while dragging, a time bubble follows the thumb

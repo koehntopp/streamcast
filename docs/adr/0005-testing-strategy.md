@@ -29,8 +29,8 @@ car-friendly geometry (large touch targets).
     it), player state transitions, add/remove subscription.
 - Compose UI tests (instrumented):
   - Geometry: the play button in the episode dialog is 72dp, targets >= 48dp.
-  - Bottom bar shows all five controls and the chapter dropdown; dropdown opens
-    a chapter list with titles and timestamps.
+  - Bottom bar shows all five controls and the chapter line, which opens a
+    panel with titles and timestamps.
   - Episode without chapters: there is no chapter line, chapter back/forward
     are disabled, skip buttons stay enabled.
   - Tapping a row opens the episode dialog; its play button loads the episode
