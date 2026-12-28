@@ -70,3 +70,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 
 It is written in Kotlin with Jetpack Compose, Media3, Room and WorkManager. The
 design decisions, and the reasons for them, are in [docs/adr](docs/adr).
+
+## Licence
+
+[MIT](LICENSE)
