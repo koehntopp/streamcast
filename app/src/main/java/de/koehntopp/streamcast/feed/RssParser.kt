@@ -68,6 +68,9 @@ object RssParser {
                                     ?.takeIf { it.isNotBlank() }
                             }
 
+                        qualified == "content:encoded" ->
+                            if (current != null) current.offerDescription(parser.nextText())
+
                         qualified == "psc:chapters" ->
                             if (current != null) {
                                 current.readInlineChapters(parser)
@@ -119,7 +122,7 @@ object RssParser {
                                 }
 
                             "description", "summary" ->
-                                if (current != null) current.description = parser.nextText()
+                                if (current != null) current.offerDescription(parser.nextText())
 
                             "enclosure" -> if (current != null) {
                                 current.audioUrl = parser.getAttributeValue(null, "url")
@@ -206,6 +209,11 @@ object RssParser {
         var description: String? = null
         val inlineChapters = mutableListOf<ParsedChapter>()
         var chaptersUrl: String? = null
+
+        /** Feeds repeat the text in several tags, some shortened; keep the longest. */
+        fun offerDescription(text: String) {
+            if (text.length > description.orEmpty().length) description = text
+        }
 
         fun build(): ParsedEpisode? {
             val audio = audioUrl?.trim().orEmpty()

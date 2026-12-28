@@ -338,6 +338,20 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `tapping an episode opens its full text without playing it`() = runTest(testDispatcher) {
+        repo.podcastsFlow.value = listOf(showA)
+        repo.episodesFlow.value = listOf(episode("1").copy(description = "All about it"))
+        val vm = newViewModel()
+        runCurrent()
+        vm.openEpisodeInfo("1")
+        runCurrent()
+        val dialog = vm.uiState.value.dialog as MainDialog.EpisodeInfo
+        assertEquals("All about it", dialog.row.episode.description)
+        assertEquals(showA, dialog.row.podcast)
+        assertTrue(playback.played.isEmpty())
+    }
+
+    @Test
     fun `pull to refresh runs once at a time and reports failures`() = runTest(testDispatcher) {
         repo.podcastsFlow.value = listOf(showA, showB)
         repo.refreshResult = 1

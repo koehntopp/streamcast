@@ -23,7 +23,8 @@ vertical stack:
    date and a played-progress bar in the middle, and a play/pause button on the
    right: round like the one in the player, 64dp across like the cover.
    Unplayed titles are bold, finished episodes are light grey and move to the
-   end of the list; both parts are sorted newest first. Long-press on a row
+   end of the list; both parts are sorted newest first. A tap on the row opens
+   a dialog with the full episode text; only the button plays. Long-press on a row
    opens a context menu with four actions: Mark listened, Mark new,
    Unsubscribe (the show the episode belongs to; see ADR 0003), and a filter
    toggle — "Show only <show name>" when the list is unfiltered, "Show all

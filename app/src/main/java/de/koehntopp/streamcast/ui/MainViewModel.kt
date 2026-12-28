@@ -50,6 +50,8 @@ sealed interface MainDialog {
     data object Theme : MainDialog
     data class UnsubscribeConfirm(val podcast: Podcast, val episodeCount: Int) : MainDialog
     data class EpisodeMenu(val episode: Episode) : MainDialog
+    /** [row] carries the full episode, description included. */
+    data class EpisodeInfo(val row: EpisodeRow) : MainDialog
 }
 
 data class MainUiState(
@@ -165,6 +167,13 @@ class MainViewModel(
     fun openEpisodeMenu(episodeId: String) {
         val episode = episodesCache.find { it.id == episodeId } ?: return
         _uiState.update { it.copy(dialog = MainDialog.EpisodeMenu(episode)) }
+    }
+
+    fun openEpisodeInfo(episodeId: String) {
+        viewModelScope.launch {
+            val episode = repository.episode(episodeId) ?: return@launch
+            _uiState.update { it.copy(dialog = MainDialog.EpisodeInfo(rowFor(episode))) }
+        }
     }
 
     fun markListened(episodeId: String) {

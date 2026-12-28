@@ -168,6 +168,7 @@ fun MainScreen(
                             isCurrent = state.nowPlaying?.id == row.episode.id,
                             isPlaying = state.player.isPlaying,
                             onPlay = { viewModel.playEpisode(row) },
+                            onOpenInfo = { viewModel.openEpisodeInfo(row.episode.id) },
                             onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
                         )
                     }
@@ -206,6 +207,11 @@ fun MainScreen(
             state = state,
             episodeId = dialog.episode.id,
             viewModel = viewModel,
+        )
+
+        is MainDialog.EpisodeInfo -> EpisodeInfoDialog(
+            row = dialog.row,
+            onDismiss = viewModel::closeDialog,
         )
 
         MainDialog.None -> Unit
@@ -288,6 +294,7 @@ private fun EpisodeRow(
     isCurrent: Boolean,
     isPlaying: Boolean,
     onPlay: () -> Unit,
+    onOpenInfo: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val episode = row.episode
@@ -314,7 +321,11 @@ private fun EpisodeRow(
             .fillMaxWidth()
             .background(if (isCurrent) playingBackground() else Color.Transparent)
             .semantics { selected = isCurrent }
-            .combinedClickable(onClick = onPlay, onLongClick = onLongPress),
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.show_info),
+                onClick = onOpenInfo,
+                onLongClick = onLongPress,
+            ),
     ) {
         Row(
             modifier = Modifier

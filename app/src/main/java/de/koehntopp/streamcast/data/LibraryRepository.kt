@@ -21,6 +21,7 @@ sealed class Availability {
 }
 
 interface LibraryRepository {
+    /** All episodes without their descriptions; [episode] has the full record. */
     val episodes: Flow<List<Episode>>
     fun episodesFor(feedUrl: String): Flow<List<Episode>>
     val podcasts: Flow<List<Podcast>>

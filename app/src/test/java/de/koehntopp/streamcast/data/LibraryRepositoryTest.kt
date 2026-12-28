@@ -101,6 +101,18 @@ class LibraryRepositoryTest {
         assertEquals(1, repo.refreshAll())
     }
 
+    @Test
+    fun `the longest version of the episode text is kept`() = runTest {
+        fetcher.bodies[feedA] = feed(
+            "A",
+            "<description>Short</description>" +
+                "<content:encoded><![CDATA[<p>The full text</p>]]></content:encoded>" +
+                "<itunes:summary>Shorter</itunes:summary>",
+        )
+        repo.subscribe(feedA).getOrThrow()
+        assertEquals("<p>The full text</p>", repo.episode(Episode.idFor(feedA, "1"))?.description)
+    }
+
     private class FakeFetcher : FeedFetcher {
         val bodies = mutableMapOf<String, String>()
         val requests = mutableListOf<String>()

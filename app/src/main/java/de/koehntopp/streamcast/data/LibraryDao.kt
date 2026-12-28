@@ -9,7 +9,15 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface LibraryDao {
 
-    @Query("SELECT * FROM episodes ORDER BY publishedAt DESC")
+    /**
+     * The whole list, re-read on every progress save, so descriptions are left
+     * out (always null here). [episode] returns them.
+     */
+    @Query(
+        "SELECT id, podcastFeedUrl, title, publishedAt, audioUrl, artworkUrl, " +
+            "NULL AS description, durationMs, positionMs, state, chaptersUrl " +
+            "FROM episodes ORDER BY publishedAt DESC",
+    )
     fun observeEpisodes(): Flow<List<Episode>>
 
     @Query("SELECT * FROM episodes WHERE podcastFeedUrl = :feedUrl ORDER BY publishedAt DESC")
