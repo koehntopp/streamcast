@@ -1,6 +1,30 @@
 package de.koehntopp.streamcast.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.sp
+import de.koehntopp.streamcast.ui.theme.LocalStreamCastTones
+import de.koehntopp.streamcast.ui.theme.StreamCastTones
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
+import dev.chrisbanes.haze.glass.GlassDefaults
+import dev.chrisbanes.haze.glass.GlassOptics
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.OpticalSizeValue
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,78 +150,122 @@ fun MainScreen(
                 onClearFilter = { viewModel.setFilter(null) },
             )
         },
-        bottomBar = {
-            // The player is always visible, even when nothing is playing
-            // (device feedback): controls stay disabled until connected.
-            PlayerBar(state, viewModel)
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // The player floats over the list instead of sitting below it, so the
+        // list shows through its glass; it takes care of its own insets.
+        contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        if (state.rows.isEmpty()) {
+        val hazeState = rememberHazeState()
+        var playerHeightPx by remember { mutableIntStateOf(0) }
+        val playerHeight = with(LocalDensity.current) { playerHeightPx.toDp() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal),
+                ),
+        ) {
+            // What the player's glass blurs: the ground too, so the glass shows
+            // even over an empty list.
             Box(
-                modifier = Modifier
+                Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
+                    .hazeSource(hazeState)
+                    .background(MaterialTheme.colorScheme.background),
             ) {
-                Text(
-                    text = stringResource(R.string.empty_library),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(32.dp),
-                )
-            }
-        } else {
-            val listState = rememberLazyListState()
-            val (finished, open) = remember(state.rows) {
-                state.rows.partition { it.episode.section == ListSection.FINISHED }
-            }
-            val moreTapped = remember { mutableStateOf(false) }
-            KeepScrollPosition(listState, open, finished, state.moreCount > 0, moreTapped)
-            val episodeItems: LazyListScope.(List<EpisodeRow>) -> Unit = { rows ->
-                items(rows, key = { it.episode.id }) { row ->
-                    EpisodeRow(
-                        row = row,
-                        isCurrent = state.nowPlaying?.id == row.episode.id,
-                        onOpenInfo = { viewModel.openEpisodeInfo(row.episode.id) },
-                        onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
-                    )
-                }
-            }
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                ) {
-                    episodeItems(open)
-                    // Before the finished ones, where the older episodes will appear.
-                    if (state.moreCount > 0) {
-                        item(key = MORE_KEY) {
-                            FilledTonalButton(
-                                onClick = {
-                                    moreTapped.value = true
-                                    viewModel.showMore()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                                    .height(56.dp),
-                            ) {
-                                Text(stringResource(R.string.more_episodes, state.moreCount))
-                            }
+                if (state.rows.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = playerHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.empty_library),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(32.dp),
+                        )
+                    }
+                } else {
+                    val listState = rememberLazyListState()
+                    val (finished, open) = remember(state.rows) {
+                        state.rows.partition { it.episode.section == ListSection.FINISHED }
+                    }
+                    val moreTapped = remember { mutableStateOf(false) }
+                    KeepScrollPosition(listState, open, finished, state.moreCount > 0, moreTapped)
+                    val episodeItems: LazyListScope.(List<EpisodeRow>) -> Unit = { rows ->
+                        items(rows, key = { it.episode.id }) { row ->
+                            EpisodeRow(
+                                row = row,
+                                isCurrent = state.nowPlaying?.id == row.episode.id,
+                                onOpenInfo = { viewModel.openEpisodeInfo(row.episode.id) },
+                                onLongPress = { viewModel.openEpisodeMenu(row.episode.id) },
+                            )
                         }
                     }
-                    episodeItems(finished)
+                    PullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = viewModel::refresh,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            // Room below for the last card to scroll clear of the player.
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = 4.dp,
+                                bottom = playerHeight + 12.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            episodeItems(open)
+                            // Before the finished ones, where the older episodes will appear.
+                            if (state.moreCount > 0) {
+                                item(key = MORE_KEY) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            moreTapped.value = true
+                                            viewModel.showMore()
+                                        },
+                                        shape = ContinuousRoundedCornerShape(22.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                            .height(56.dp),
+                                    ) {
+                                        Text(stringResource(R.string.more_episodes, state.moreCount))
+                                    }
+                                }
+                            }
+                            episodeItems(finished)
+                        }
+                    }
                 }
             }
+
+            // The player is always visible, even when nothing is playing
+            // (device feedback): controls stay disabled until connected.
+            PlayerBar(
+                state = state,
+                viewModel = viewModel,
+                hazeState = hazeState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { playerHeightPx = it.height },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = playerHeight),
+            )
         }
     }
 
@@ -262,22 +330,31 @@ private fun LibraryTopBar(
         title = {
             Text(
                 text = state.filterTitle ?: stringResource(R.string.app_name),
+                // A show name can be long: smaller than the app name.
+                fontSize = if (state.filterTitle != null) 24.sp else 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
+        ),
         actions = {
             if (state.filterFeedUrl != null) {
-                IconButton(onClick = onClearFilter) {
+                RoundIconButton(onClick = onClearFilter) {
                     Icon(Icons.Filled.Close, stringResource(R.string.clear_filter))
                 }
             }
-            IconButton(onClick = onAdd) {
+            RoundIconButton(onClick = onAdd) {
                 Icon(Icons.Filled.Add, stringResource(R.string.add_podcast))
             }
-            IconButton(onClick = { menuOpen = true }) {
+            RoundIconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options))
             }
+            Spacer(Modifier.width(8.dp))
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.import_opml)) },
@@ -306,6 +383,24 @@ private fun LibraryTopBar(
                 )
             }
         },
+    )
+}
+
+/** A 48dp round button on a card-coloured disc, for the top bar. */
+@Composable
+private fun RoundIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    val tones = LocalStreamCastTones.current
+    OutlinedIconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.outlinedIconButtonColors(
+            containerColor = tones.card.copy(alpha = 0.8f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        border = BorderStroke(1.dp, tones.hairline),
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .size(48.dp),
+        content = content,
     )
 }
 
@@ -376,7 +471,9 @@ private fun EpisodeRow(
     // loaded episode is never greyed out, or it would be hard to read on its
     // highlight.
     val greyedOut = episode.section == ListSection.FINISHED && !isCurrent
-    val finishedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    val finishedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val tones = LocalStreamCastTones.current
+    val shape = ContinuousRoundedCornerShape(22.dp)
     val finished = episode.state == EpisodeState.LISTENED
     val started = !finished && episode.positionMs > 0
     val duration = TimeUtil.formatDurationShort(episode.durationMs)
@@ -387,17 +484,33 @@ private fun EpisodeRow(
         started -> stringResource(R.string.played_time, TimeUtil.formatMs(episode.positionMs))
         else -> null
     }
+    // Each episode is a card of its own (device feedback, 2027-01-01). The
+    // playing one is amber with an outline, finished ones sink into the ground.
+    val (cardColor, outline, elevation) = when {
+        isCurrent -> Triple(tones.playingCard, BorderStroke(1.5.dp, tones.playingOutline), 8.dp)
+        greyedOut -> Triple(tones.card.copy(alpha = 0.35f), BorderStroke(0.5.dp, tones.hairline), 0.dp)
+        else -> Triple(tones.card, BorderStroke(0.5.dp, tones.hairline), 3.dp)
+    }
+    val shadowColor = if (isCurrent) MaterialTheme.colorScheme.primary else tones.shadow
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isCurrent) playingBackground() else Color.Transparent)
+            .shadow(
+                elevation = elevation,
+                shape = shape,
+                ambientColor = shadowColor.copy(alpha = 0.12f),
+                spotColor = shadowColor.copy(alpha = 0.2f),
+            )
+            .clip(shape)
+            .background(cardColor)
+            .border(outline, shape)
             .semantics { selected = isCurrent }
             .combinedClickable(
                 onClickLabel = stringResource(R.string.show_info),
                 onClick = onOpenInfo,
                 onLongClick = onLongPress,
             )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(
@@ -408,7 +521,7 @@ private fun EpisodeRow(
                 .size(64.dp)
                 .alpha(if (greyedOut) 0.5f else 1f),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row {
                 if (episode.starred) {
@@ -438,7 +551,7 @@ private fun EpisodeRow(
                     duration.takeIf { it.isNotEmpty() && !started && !finished },
                     row.podcast.title,
                 ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = if (greyedOut) {
                     finishedColor
                 } else {
@@ -453,10 +566,13 @@ private fun EpisodeRow(
 
 @Composable
 private fun Cover(url: String?, progress: Float, modifier: Modifier = Modifier) {
+    val shape = ContinuousRoundedCornerShape(16.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            // Keeps white artwork from melting into a white card.
+            .border(0.5.dp, LocalStreamCastTones.current.hairline, shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -477,11 +593,14 @@ private fun Cover(url: String?, progress: Float, modifier: Modifier = Modifier) 
         if (progress > 0f) {
             // Dark track and light amber in both themes: they lie on the artwork,
             // not on the screen background.
+            // A rounded bar inset from the cover's edges.
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
+                    .padding(6.dp)
                     .fillMaxWidth()
                     .height(6.dp)
+                    .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.65f)),
             ) {
                 Box(
@@ -489,6 +608,7 @@ private fun Cover(url: String?, progress: Float, modifier: Modifier = Modifier) 
                         // Visible even when only just started.
                         .fillMaxWidth(progress.coerceAtLeast(0.08f))
                         .height(6.dp)
+                        .clip(CircleShape)
                         .background(AmberDark),
                 )
             }
@@ -498,22 +618,30 @@ private fun Cover(url: String?, progress: Float, modifier: Modifier = Modifier) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
+private fun PlayerBar(
+    state: MainUiState,
+    viewModel: MainViewModel,
+    hazeState: HazeState,
+    modifier: Modifier = Modifier,
+) {
     val player = state.player
     val chapters = state.chapters
     val backTarget = ChapterNav.backTarget(chapters, player.positionMs)
     val nextTarget = ChapterNav.nextTarget(chapters, player.positionMs)
+    val tones = LocalStreamCastTones.current
+    val glass = rememberPlayerGlass(tones)
 
-    Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
+    // A glass capsule floating above the list, which shows blurred through it.
+    Box(
+        modifier
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))
+            .padding(start = 10.dp, end = 10.dp, bottom = 12.dp),
+    ) {
         Column(
-            // Inside the Surface, so its colour still reaches the screen edge.
             modifier = Modifier
-                .windowInsetsPadding(
-                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                )
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .hazeGlass(HazeInput.Sources(hazeState), style = glass)
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
         ) {
             // Only chapters here: the list already marks the playing episode.
             if (chapters.isNotEmpty()) {
@@ -527,10 +655,15 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
                 Spacer(Modifier.height(2.dp))
             }
 
+            val timeStyle = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = TimeUtil.formatMs(player.positionMs),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = timeStyle,
                 )
                 SeekBarWithBubble(
                     positionMs = player.positionMs,
@@ -547,55 +680,115 @@ private fun PlayerBar(state: MainUiState, viewModel: MainViewModel) {
                     } else {
                         ""
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = timeStyle,
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Skip buttons stay active without chapters (ADR 0001).
-                IconButton(onClick = { viewModel.skip(-30_000) }, enabled = player.isConnected) {
-                    Icon(Icons.Filled.Replay30, stringResource(R.string.skip_back_30))
-                }
-                IconButton(
+                PlayerIconButton(
+                    onClick = { viewModel.skip(-30_000) },
+                    enabled = player.isConnected,
+                    icon = Icons.Filled.Replay30,
+                    label = stringResource(R.string.skip_back_30),
+                )
+                PlayerIconButton(
                     onClick = viewModel::chapterBack,
                     enabled = backTarget != null,
-                ) {
-                    Icon(Icons.Filled.SkipPrevious, stringResource(R.string.chapter_back))
-                }
+                    icon = Icons.Filled.SkipPrevious,
+                    label = stringResource(R.string.chapter_back),
+                )
                 FilledIconButton(
                     onClick = viewModel::playPause,
                     enabled = player.isConnected,
-                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .shadow(
+                            elevation = if (player.isConnected) 10.dp else 0.dp,
+                            shape = CircleShape,
+                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        ),
                 ) {
                     Icon(
                         imageVector = if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = stringResource(
                             if (player.isPlaying) R.string.pause else R.string.play,
                         ),
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(34.dp),
                     )
                 }
-                IconButton(
+                PlayerIconButton(
                     onClick = viewModel::chapterForward,
                     enabled = nextTarget != null,
-                ) {
-                    Icon(Icons.Filled.SkipNext, stringResource(R.string.chapter_forward))
-                }
-                IconButton(onClick = { viewModel.skip(30_000) }, enabled = player.isConnected) {
-                    Icon(Icons.Filled.Forward30, stringResource(R.string.skip_forward_30))
-                }
+                    icon = Icons.Filled.SkipNext,
+                    label = stringResource(R.string.chapter_forward),
+                )
+                PlayerIconButton(
+                    onClick = { viewModel.skip(30_000) },
+                    enabled = player.isConnected,
+                    icon = Icons.Filled.Forward30,
+                    label = stringResource(R.string.skip_forward_30),
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerIconButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    icon: ImageVector,
+    label: String,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(56.dp)) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(30.dp))
+    }
+}
+
+/**
+ * The player's glass. Haze picks light or dark glass from the system
+ * setting; the app has its own theme switch, so both are written out here.
+ */
+@Composable
+private fun rememberPlayerGlass(tones: StreamCastTones): GlassStyle = remember(tones) {
+    GlassStyle.regular.then {
+        shape(ContinuousRoundedCornerShape(34.dp))
+        // Blurred enough that the titles underneath don't compete with the player.
+        optics(GlassOptics.regular.copy(blurRadius = OpticalSizeValue.Fixed(48.dp)))
+        tint(tones.glassTint)
+        fallbackColor(tones.glassFallback)
+        if (tones.isDark) {
+            specularIntensity(0.38f)
+            edgeShadow(Color.Black.copy(alpha = 0.32f))
+            ambientResponse(0.08f)
+            contrast(-0.31f)
+            whitePoint(-0.23f)
+            chromaMultiplier(1.25f)
+            edgeOutline(Color.Black.copy(alpha = 0.6f), 0.7.dp, topAndBottomStrength = 0.1f)
+            rimHighlight(0.25f, 1.dp, 0f)
+        } else {
+            specularIntensity(GlassDefaults.specularIntensity)
+            edgeShadow(GlassDefaults.edgeShadow)
+            ambientResponse(GlassDefaults.ambientResponse)
+            contrast(GlassDefaults.contrast)
+            whitePoint(GlassDefaults.whitePoint)
+            chromaMultiplier(GlassDefaults.chromaMultiplier)
+            edgeOutline(Color.Black.copy(alpha = 0.3f), 0.7.dp, topAndBottomStrength = 0.42f)
+            rimHighlight(0.7f, 1.dp, 0f)
         }
     }
 }
 
 /** Marks what is playing, in the episode list and in the chapter list. */
 @Composable
-internal fun playingBackground(): Color = MaterialTheme.colorScheme.primaryContainer
+internal fun playingBackground(): Color = LocalStreamCastTones.current.playingCard
 
 /**
  * Draggable seek position; while dragging, a time bubble follows the thumb
@@ -625,6 +818,9 @@ private fun SeekBarWithBubble(
             },
             valueRange = 0f..1f,
             enabled = enabled,
+            colors = SliderDefaults.colors(
+                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+            ),
         )
         dragFraction?.let { fraction ->
             val density = LocalDensity.current

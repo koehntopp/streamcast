@@ -23,7 +23,11 @@ vertical stack:
    the title (up to two lines) and a line with date, length and show. Started
    episodes have a thin progress bar along the bottom edge of the cover and
    show the time left instead of the length; finished ones have a faded cover.
-   Nothing else separates the rows (device feedback, 2026-12-28). There is no
+   Each row is a card of its own, white (dark grey in the dark theme) with
+   continuous rounded corners and a soft shadow, 8dp apart on a warm grey
+   ground; the playing episode's card is amber with an outline, and finished
+   ones are nearly transparent (device feedback, 2027-01-01; this replaces
+   "nothing else separates the rows", 2026-12-28). There is no
    play button in the row, which leaves the room to the title (device feedback,
    2026-12-28).
    Unplayed titles are bold, finished episodes are light grey and move to the
@@ -42,14 +46,17 @@ vertical stack:
    podcasts" when the row's show is already the active filter. While filtered,
    the list shows only that show's episodes and the top bar title becomes the
    show name with a clear (×) affordance that returns to the unfiltered view.
-3. Bottom player, always visible: thin overall progress line that doubles as
+3. Bottom player, always visible, floating above the list as a glass panel
+   with continuous rounded corners: the list scrolls underneath and shows
+   through blurred (Haze glass; a translucent panel where the device cannot
+   blur, below Android 12). It has a thin overall progress line that doubles as
    the seek bar — the user can drag along it to scrub the playback position,
    with a time bubble showing the target position while dragging and a
    comfortable-enlarged touch area (the visual line stays thin but the gesture
    target is at least 48dp tall), the current chapter title with "5 of
    12", and the control row:
-   chapter back, skip back 30s, play/pause (68dp), skip forward 30s, chapter
-   forward. Elapsed and remaining time below.
+   skip back 30s, chapter back, play/pause (72dp), chapter forward, skip
+   forward 30s. Elapsed and remaining time below.
    The player shows no cover, episode title or show name (device feedback,
    2026-12-28); instead, the playing episode has a coloured background in the
    list. Without chapters the chapter line is left out.
