@@ -51,7 +51,7 @@ bottom, and anything else opens on top of that screen and closes again.
 
 ## Status
 
-StreamCast is a young personal project (version 0.1.1), in use on a Pixel
+StreamCast is a young personal project (version 0.2.0), in use on a Pixel
 running Android 17. Things to know:
 
 - The app does not update itself; new versions appear on the releases page.
